@@ -69,14 +69,23 @@ export function confirmed(a: Area, p?: Plan) {
     p.proof.trim().length >= 12
   );
 }
+export function breakdown(a: Area, p?: Plan) {
+  if (!a.assigned) return [];
+  return [
+    { label: "Top assignment share", value: Math.round(60 * a.share) },
+    { label: "Only one assignee", value: a.ranked.length === 1 ? 25 : 0 },
+    {
+      label: "At least three assigned tickets",
+      value: a.assigned >= 3 ? 15 : 0,
+    },
+    { label: "Witnessed practice", value: confirmed(a, p) ? -45 : 0 },
+  ];
+}
 export function risk(a: Area, p?: Plan) {
   if (!a.assigned) return null;
   return Math.max(
     0,
-    Math.round(60 * a.share) +
-      (a.ranked.length === 1 ? 25 : 0) +
-      (a.assigned < 3 ? 0 : 15) -
-      (confirmed(a, p) ? 45 : 0),
+    breakdown(a, p).reduce((sum, item) => sum + item.value, 0),
   );
 }
 export function level(n: number | null) {

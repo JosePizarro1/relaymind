@@ -78,3 +78,11 @@ test("escape markup, omit private proof and ticket summaries", () => {
       !JSON.stringify(out).includes(a.items[0].summary),
   );
 });
+import { breakdown } from "../src/model";
+test("explanation shows exactly where the 45 point reduction comes from", () => {
+  assert.deepEqual(
+    breakdown(a, plan).map((x) => x.value),
+    [60, 25, 15, -45],
+  );
+  assert.deepEqual(breakdown(group([{ ...sample[0], owner: null }])[0]), []);
+});

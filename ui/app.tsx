@@ -1,3 +1,4 @@
+import { breakdown } from "../src/model";
 import React, { useState } from "react";
 import { createRoot } from "react-dom/client";
 import {
@@ -543,6 +544,36 @@ function App() {
             ) : (
               <div className="grid lg:grid-cols-2 gap-5 mt-6">
                 <section className="panel p-6">
+                  <h2>Why this score?</h2>
+                  {a.assigned > 0 ? (
+                    <div className="mt-4 mb-6">
+                      {breakdown(a, saved).map(({ label, value }) => (
+                        <div
+                          className="flex justify-between py-2 border-b border-slate-100"
+                          key={label}
+                        >
+                          <span>{label}</span>
+                          <b
+                            className={
+                              value < 0 ? "text-teal-700" : "text-indigo-700"
+                            }
+                          >
+                            {value > 0 ? "+" : ""}
+                            {value}
+                          </b>
+                        </div>
+                      ))}
+                      <p>Minimum 0 · This index is not a probability.</p>
+                    </div>
+                  ) : (
+                    <p>Unassigned tickets cannot establish coverage.</p>
+                  )}
+                  {a.assigned < 3 && (
+                    <aside className="mb-4">
+                      Limited evidence. Check the workflow with its owner before
+                      acting.
+                    </aside>
+                  )}
                   <h2>Assignment evidence</h2>
                   <p>
                     {a.assigned} assigned of {a.items.length} tickets.
