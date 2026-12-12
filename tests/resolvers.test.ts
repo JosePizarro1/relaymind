@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import { build } from "esbuild";
 import { example } from "../ui/sample";
 
-async function sandbox() {
+async function sandbox(paged = false) {
   const { outputFiles } = await build({
     entryPoints: ["src/index.ts"],
     write: false,
@@ -35,11 +35,24 @@ async function sandbox() {
     "@forge/api": {
       route: String.raw,
       asUser: () => ({
-        requestJira: async () => ({
+        requestJira: async (url: string) => ({
           ok: !denied,
           status: 403,
           json: async () => ({
+            nextPageToken: paged ? "cursor" : undefined,
             issues: [
+              ...(paged && url.includes("nextPageToken")
+                ? [
+                    {
+                      key: "OPS-3",
+                      fields: {
+                        summary: "Follow up",
+                        assignee: { accountId: "a", displayName: "A" },
+                        components: [{ name: "Orders" }],
+                      },
+                    },
+                  ]
+                : []),
               {
                 key: "OPS-2",
                 fields: {
@@ -111,4 +124,11 @@ test("Private records and explicit publication", async () => {
   );
   assert.equal(writes[0].url, "/wiki/api/v2/pages");
   assert.equal(JSON.parse(writes[0].options.body).spaceId, "123");
+});
+test("Rovo merges repeated Jira pages and flags sparse evidence", async () => {
+  const { coach } = await sandbox(true);
+  const data = await coach({ projectKey: "OPS" });
+  assert.equal(data.sampleSize, 2);
+  assert.deepEqual(data.areas[0].evidence, ["OPS-2", "OPS-3"]);
+  assert.equal(data.areas[0].confidence, "limited sample");
 });

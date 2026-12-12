@@ -9,19 +9,28 @@ async function load(key: string) {
     "project = " +
     projectKey(key) +
     " AND statusCategory = Done ORDER BY updated DESC";
-  const res = await api
-    .asUser()
-    .requestJira(
-      route`/rest/api/3/search/jql?jql=${jql}&fields=summary,assignee,components,issuetype&maxResults=100`,
-    );
-  if (!res.ok)
-    throw Error(
-      "Jira search failed (" +
-        res.status +
-        "). Check project access and consent.",
-    );
-  const data = await res.json();
-  return data.issues.map((i: any): Ticket => {
+  const issues = new Map<string, any>();
+  const seen = new Set<string>();
+  let cursor: string | undefined;
+  for (let page = 0; page < 5 && issues.size < 100; page++) {
+    const endpoint = cursor
+      ? route`/rest/api/3/search/jql?jql=${jql}&fields=summary,assignee,components,issuetype&maxResults=100&nextPageToken=${cursor}`
+      : route`/rest/api/3/search/jql?jql=${jql}&fields=summary,assignee,components,issuetype&maxResults=100`;
+    const res = await api.asUser().requestJira(endpoint);
+    if (!res.ok)
+      throw Error(
+        "Jira search failed (" +
+          res.status +
+          "). Check project access and consent.",
+      );
+    const data = await res.json();
+    for (const ticket of data.issues)
+      if (issues.size < 100) issues.set(ticket.key, ticket);
+    cursor = data.nextPageToken;
+    if (!cursor || seen.has(cursor) || data.isLast) break;
+    seen.add(cursor);
+  }
+  return [...issues.values()].map((i): Ticket => {
     const f = i.fields;
     return {
       key: i.key,
@@ -88,7 +97,9 @@ export async function inspectProject(payload: { projectKey: string }) {
   return {
     basis:
       "Up to 100 recently updated completed tickets. Assignment is a proxy, not proof of expertise. Baseline excludes private handover records.",
+    sampleSize: areas.reduce((sum, a) => sum + a.items.length, 0),
     areas: areas
+      .sort((left, right) => (risk(right) ?? -1) - (risk(left) ?? -1))
       .slice(0, 12)
       .map((a) => ({
         name: a.area,
@@ -96,7 +107,13 @@ export async function inspectProject(payload: { projectKey: string }) {
         assigned: a.assigned,
         share: a.share,
         risk: risk(a),
-        evidence: a.items.slice(0, 5).map((i) => i.key),
+        evidence: a.items
+          .filter((i) => i.owner?.id === a.lead?.id && i.owner)
+          .slice(0, 5)
+          .map((i) => i.key),
+        otherAssignees: Math.max(0, a.ranked.length - 1),
+        confidence:
+          a.assigned < 3 ? "limited sample" : "review with process owner",
       })),
   };
 }
