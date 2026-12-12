@@ -27,6 +27,8 @@ with sync_playwright() as pw:
     click('Simulate absence')
     p.get_by_role('button',name='Maya Chen').click()
     assert '0 without' in p.locator('body').inner_text()
+    p.get_by_label('Also away').select_option(label='Leo Patel')
+    assert '2 without' in p.locator('body').inner_text()
     click('Knowledge map')
     click('Overview')
     p.set_viewport_size({'width':390,'height':844})

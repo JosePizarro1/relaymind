@@ -86,3 +86,9 @@ test("explanation shows exactly where the 45 point reduction comes from", () => 
   );
   assert.deepEqual(breakdown(group([{ ...sample[0], owner: null }])[0]), []);
 });
+test("simultaneous absence of owner and trained backup reopens the gap", () => {
+  const lead = a.lead!.id;
+  assert.equal(impact(a, [lead, plan.backup.id], plan).exposed, true);
+  assert.equal(impact(a, [lead, lead], plan).owned, a.assigned);
+  assert.equal(impact(a, [lead], plan).exposed, false);
+});

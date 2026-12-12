@@ -97,16 +97,23 @@ export function level(n: number | null) {
         ? "Watch"
         : "Lower";
 }
-export function impact(a: Area, id: string, p?: Plan) {
-  const owned = a.ranked.find((r) => r.person.id === id)?.count || 0;
-  const others = a.ranked
-    .filter((r) => r.person.id !== id)
-    .map((r) => r.person.name);
-  if (confirmed(a, p) && p!.backup.id !== id) others.push(p!.backup.name);
+export function impact(a: Area, id: string | string[], p?: Plan) {
+  const away = new Set(Array.isArray(id) ? id : [id]);
+  const owned = a.ranked.reduce(
+    (sum, r) => sum + (away.has(r.person.id) ? r.count : 0),
+    0,
+  );
+  const available = new Map(
+    a.ranked
+      .filter((r) => !away.has(r.person.id))
+      .map((r) => [r.person.id, r.person.name]),
+  );
+  if (confirmed(a, p) && !away.has(p!.backup.id))
+    available.set(p!.backup.id, p!.backup.name);
   return {
     owned,
-    alternatives: [...new Set(others)],
-    exposed: owned > 0 && !others.length,
+    alternatives: [...available.values()],
+    exposed: owned > 0 && !available.size,
   };
 }
 export function documentText(a: Area, p: Plan) {

@@ -13,7 +13,7 @@ Group completed issues by first component, falling back to issue type. Within ea
 
 Floor at zero. Critical begins at 75, Watch at 50. Weights are provisional design choices. The score is neither calibrated nor predictive. A small sample, bulk reassignment, a shared queue or a misleading component can distort the score. Investigate the source tickets before taking action.
 
-The simulation checks a single absence. A process is exposed when it has work assigned to the absent person and neither another observed assignee nor a recorded backup. Other assignees may lack the necessary skills. A verified backup need not have prior tickets in that process. The tool records a reviewer's statement, without identity verification of the partner or automatic testing.
+The simulation checks one or two concurrent absences. A process is exposed when it has work assigned to the absent person and neither another observed assignee nor a recorded backup. Other assignees may lack the necessary skills. A verified backup need not have prior tickets in that process. The tool records a reviewer's statement, without identity verification of the partner or automatic testing.
 
 ## Data path
 

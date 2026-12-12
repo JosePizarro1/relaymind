@@ -114,14 +114,27 @@ function App() {
   const person = people.find((p) => p.id === focus) || people[0];
   const ready = areas.filter((x) => confirmed(x, plans[x.id])).length;
   const critical = areas.filter((x) => (risk(x, plans[x.id]) || 0) >= 75);
+  const [second, setSecond] = useState("");
+  const partner =
+    page === 2
+      ? people.find((p) => p.id === second && p.id !== person?.id)
+      : undefined;
   const hits = person
     ? areas
-        .map((x) => ({ ...impact(x, person.id, plans[x.id]), x }))
+        .map((x) => ({
+          ...impact(
+            x,
+            partner ? [person.id, partner.id] : person.id,
+            plans[x.id],
+          ),
+          x,
+        }))
         .filter((x) => x.owned)
     : [];
   function go(i: number) {
     setPublish(false);
     setPage(i);
+    setSecond("");
     setChosen("");
     setDraft(undefined);
     setTerm("");
@@ -302,7 +315,10 @@ function App() {
           <button
             className={"btn " + (p.id === person?.id ? "active" : "")}
             key={p.id}
-            onClick={() => setFocus(p.id)}
+            onClick={() => {
+              setFocus(p.id);
+              setSecond("");
+            }}
           >
             <Avatar p={p} />
             {p.name}
@@ -892,6 +908,25 @@ function App() {
                 : "Select a person to simulate absence without changing Jira."}
             </p>
             {picker()}
+            {page === 2 && person && (
+              <label>
+                Also away
+                <select
+                  aria-label="Also away"
+                  value={partner?.id || ""}
+                  onChange={(e) => setSecond(e.target.value)}
+                >
+                  <option value="">Nobody else</option>
+                  {people
+                    .filter((y) => y.id !== person.id)
+                    .map((y) => (
+                      <option value={y.id} key={y.id}>
+                        {y.name}
+                      </option>
+                    ))}
+                </select>
+              </label>
+            )}
             {person ? (
               <>
                 <section className="panel p-6">
@@ -899,6 +934,7 @@ function App() {
                     <Avatar p={person} />
                     <h2>{person.name}</h2>
                     <span className="ml-auto">
+                      {partner && partner.name + " also away · "}
                       {hits.length} connected processes
                     </span>
                   </div>
@@ -940,8 +976,10 @@ function App() {
                         observed coverage
                       </h2>
                       <p>
-                        Other assignees are candidates only. Confirm their
-                        readiness through a practice run.
+                        {hits.reduce((n, h) => n + h.owned, 0)} historical
+                        tickets affected. Scores show the baseline before
+                        absence. Other assignees are candidates only. Confirm
+                        their readiness through a practice run.
                       </p>
                     </aside>
                   )}
