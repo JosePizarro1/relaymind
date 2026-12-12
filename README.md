@@ -26,6 +26,10 @@ A ticket history can flag a concentration of work. It cannot tell you whether a 
 | --- | --- | --- |
 | See who handled recent tickets and inspect the underlying issues. | Simulate an absence, choose a backup and capture the steps with a process owner. | Have the backup run a safe exercise. Record the outcome and revisit the same scenario. |
 
+## Explore the source
+
+[React dashboard](ui/app.tsx) · [Blind rehearsal](ui/Drill.tsx) · [Risk engine](src/model.ts) · [Forge backend](src/index.ts) · [Rovo configuration](manifest.yml) · [Tests](tests/)
+
 ## Quick start
 
 Use Node.js 22 or 24 and npm. No Atlassian account is needed for the sample.

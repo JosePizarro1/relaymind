@@ -66,7 +66,7 @@ export function confirmed(a: Area, p?: Plan) {
     p.approved &&
     validDraft(p) &&
     p.verified &&
-    p.proof.trim().length >= 12
+    hasRunEvidence(p.proof)
   );
 }
 export function breakdown(a: Area, p?: Plan) {
@@ -148,4 +148,14 @@ export function guidePage(spaceId: string, a: Area, p: Plan) {
         .join(""),
     },
   };
+}
+
+export function hasRunEvidence(proof: string) {
+  return (
+    proof
+      .split("\n")
+      .filter((line) => !line.trim().startsWith("Rehearsal:"))
+      .join(" ")
+      .trim().length >= 12
+  );
 }

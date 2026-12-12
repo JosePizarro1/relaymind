@@ -43,3 +43,9 @@ Revisa los permisos y las condiciones que presente la CLI antes de continuar. El
 - Antes del concurso prueba la instalación de producción en un segundo sitio, habilita la distribución para los jueces, prepara el enlace y el video. El ZIP por sí solo no constituye una entrega en Devpost.
 
 [Forge CLI](https://developer.atlassian.com/platform/forge/getting-started/) · [Distribución](https://developer.atlassian.com/platform/forge/distribute-your-apps/)
+
+## Práctica y ausencia simultánea
+
+En el formulario aprobado, selecciona **Start blind rehearsal**. El reemplazo responde tres preguntas sin ver la guía en el panel. Con **Compare answers** el revisor contrasta las respuestas. **Record rehearsal** conserva en el borrador el resultado y los temas pendientes. Una práctica verbal por sí sola no baja el riesgo. Registra por separado una ejecución observada.
+
+Después de guardar la práctica de Maya con Leo como reemplazo, abre **What if**, selecciona a Maya y en **Also away** elige a Leo. Comprueba qué procesos vuelven a quedar sin cobertura. El puntaje representa la situación habitual y la cobertura cambia con la simulación.

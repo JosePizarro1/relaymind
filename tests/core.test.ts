@@ -92,3 +92,9 @@ test("simultaneous absence of owner and trained backup reopens the gap", () => {
   assert.equal(impact(a, [lead, lead], plan).owned, a.assigned);
   assert.equal(impact(a, [lead], plan).exposed, false);
 });
+test("a rehearsal alone never counts as evidence of a completed run", () => {
+  assert.equal(
+    risk(a, { ...plan, proof: "Rehearsal: 3/3 demonstrated." }),
+    100,
+  );
+});

@@ -1,3 +1,5 @@
+import { hasRunEvidence } from "../src/model";
+import { Drill } from "./Drill";
 import { guidePage } from "../src/model";
 import { breakdown } from "../src/model";
 import React, { useState } from "react";
@@ -518,6 +520,21 @@ function App() {
                 </label>
                 {draft.approved && (
                   <>
+                    {draft.proof.length < 1050 && (
+                      <Drill
+                        plan={draft}
+                        area={a.area}
+                        record={(text) =>
+                          setDraft({
+                            ...draft,
+                            verified: false,
+                            proof: [text, draft.proof]
+                              .filter(Boolean)
+                              .join("\n"),
+                          })
+                        }
+                      />
+                    )}
                     <label>
                       Practice evidence · Ask {draft.backup.name} to repeat the
                       process without guidance.
@@ -539,7 +556,7 @@ function App() {
                         type="checkbox"
                         checked={draft.verified}
                         disabled={
-                          !draft.backup.id || draft.proof.trim().length < 12
+                          !draft.backup.id || !hasRunEvidence(draft.proof)
                         }
                         onChange={(e) =>
                           setDraft({ ...draft, verified: e.target.checked })
