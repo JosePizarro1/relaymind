@@ -117,9 +117,35 @@ test("Private records and explicit publication", async () => {
   assert.deepEqual((await run("scan", {}, "second-account")).plans, {});
   assert.deepEqual((await run("scan", { project: "QA" })).plans, {});
   await assert.rejects(run("publish", { id, spaceId: "123" }));
+  await assert.rejects(
+    run("publish", {
+      id,
+      spaceId: "123",
+      confirm: true,
+      title: "RelayMind · Orders · OPS-2",
+      answers: ["outdated"],
+    }),
+    /changed/,
+  );
+  await assert.rejects(
+    run("publish", {
+      id,
+      spaceId: "123",
+      confirm: true,
+      title: "old title",
+      answers: example,
+    }),
+    /changed/,
+  );
   assert.equal(writes.length, 0);
   assert.equal(
-    await run("publish", { id, spaceId: "123", confirm: true }),
+    await run("publish", {
+      id,
+      spaceId: "123",
+      confirm: true,
+      title: "RelayMind · Orders · OPS-2",
+      answers: example,
+    }),
     "543",
   );
   assert.equal(writes[0].url, "/wiki/api/v2/pages");

@@ -1,3 +1,4 @@
+import { guidePage } from "../src/model";
 import { breakdown } from "../src/model";
 import React, { useState } from "react";
 import { createRoot } from "react-dom/client";
@@ -181,7 +182,7 @@ function App() {
     }
   }
   async function postGuide() {
-    if (!a || busy) return;
+    if (!a || busy || !saved?.approved) return;
     setBusy(true);
     try {
       const res = await (
@@ -191,6 +192,8 @@ function App() {
         project,
         spaceId: space.trim(),
         confirm: true,
+        title: guidePage(space.trim(), a, saved).title,
+        answers: saved.answers,
       });
       setMsg(
         "Published Confluence page " +
@@ -690,9 +693,20 @@ function App() {
                   {publish && project && saved?.approved && (
                     <aside className="mb-5">
                       <h3>Create a Confluence page</h3>
+                      <section className="panel p-4 mt-4 break-words">
+                        <b>{guidePage("1", a, saved).title}</b>
+                        {questions.map((q, i) => (
+                          <div key={q} className="mt-3">
+                            <b>{q}</b>
+                            <div className="whitespace-pre-wrap">
+                              {saved.answers[i]}
+                            </div>
+                          </div>
+                        ))}
+                      </section>
                       <p>
                         Anyone with space access may see the process name, first
-                        ticket key and three answers below. Practice notes and
+                        ticket key and three answers above. Practice notes and
                         ticket descriptions stay out. Check permissions and
                         remove sensitive information first.
                       </p>

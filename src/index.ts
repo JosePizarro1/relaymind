@@ -128,6 +128,13 @@ async function publishPlan(payload: any, account?: string) {
   if (!area || !plan || payload.confirm !== true)
     throw Error("Reload the saved handover before publishing.");
   const page = guidePage(payload.spaceId, area, plan);
+  if (
+    page.title !== payload.title ||
+    JSON.stringify(plan.answers) !== JSON.stringify(payload.answers)
+  )
+    throw Error(
+      "The guide changed. Reload Jira and review the updated version before publishing.",
+    );
   const res = await api.asUser().requestConfluence(route`/wiki/api/v2/pages`, {
     method: "POST",
     headers: { "Content-Type": "application/json", Accept: "application/json" },
