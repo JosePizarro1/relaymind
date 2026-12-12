@@ -1,0 +1,135 @@
+export type Person = { id: string; name: string };
+export type Ticket = {
+  key: string;
+  summary: string;
+  owner: Person | null;
+  area: string;
+};
+export type Plan = {
+  backup: Person;
+  answers: string[];
+  approved: boolean;
+  proof: string;
+  verified: boolean;
+};
+export type Plans = Record<string, Plan>;
+export const questions = [
+  "What triggers this process and which inputs are required?",
+  "How do you run it and confirm a successful result?",
+  "What is the most likely failure? How do you recover or escalate?",
+];
+export function projectKey(value: unknown) {
+  if (typeof value !== "string" || !/^[A-Z][A-Z0-9_]{1,29}$/.test(value))
+    throw Error("Use a Jira project key such as OPS.");
+  return value;
+}
+export function group(tickets: Ticket[]) {
+  const map = new Map<string, Ticket[]>();
+  for (const t of tickets) map.set(t.area, [...(map.get(t.area) || []), t]);
+  return Array.from(map, ([area, items]) => {
+    const owners = new Map<string, { person: Person; count: number }>();
+    for (const t of items)
+      if (t.owner)
+        owners.set(t.owner.id, {
+          person: t.owner,
+          count: 1 + (owners.get(t.owner.id)?.count || 0),
+        });
+    const ranked = [...owners.values()].sort(
+      (a, b) => b.count - a.count || a.person.id.localeCompare(b.person.id),
+    );
+    const assigned = ranked.reduce((n, r) => n + r.count, 0);
+    return {
+      area,
+      items,
+      ranked,
+      assigned,
+      lead: ranked[0]?.person,
+      share: assigned ? ranked[0].count / assigned : 0,
+      id: encodeURIComponent(area) + "/" + (ranked[0]?.person.id || "none"),
+    };
+  }).sort((a, b) => b.share - a.share || b.assigned - a.assigned);
+}
+export type Area = ReturnType<typeof group>[number];
+export function validDraft(p: Plan) {
+  return (
+    p.answers.length === 3 &&
+    p.answers.every(
+      (a) => typeof a === "string" && a.trim().length >= 12 && a.length <= 1400,
+    )
+  );
+}
+export function confirmed(a: Area, p?: Plan) {
+  return !!(
+    a.lead &&
+    p?.backup?.id &&
+    p.backup.id !== a.lead.id &&
+    p.approved &&
+    validDraft(p) &&
+    p.verified &&
+    p.proof.trim().length >= 12
+  );
+}
+export function risk(a: Area, p?: Plan) {
+  if (!a.assigned) return null;
+  return Math.max(
+    0,
+    Math.round(60 * a.share) +
+      (a.ranked.length === 1 ? 25 : 0) +
+      (a.assigned < 3 ? 0 : 15) -
+      (confirmed(a, p) ? 45 : 0),
+  );
+}
+export function level(n: number | null) {
+  return n === null
+    ? "Unknown"
+    : n >= 75
+      ? "Critical"
+      : n >= 50
+        ? "Watch"
+        : "Lower";
+}
+export function impact(a: Area, id: string, p?: Plan) {
+  const owned = a.ranked.find((r) => r.person.id === id)?.count || 0;
+  const others = a.ranked
+    .filter((r) => r.person.id !== id)
+    .map((r) => r.person.name);
+  if (confirmed(a, p) && p!.backup.id !== id) others.push(p!.backup.name);
+  return {
+    owned,
+    alternatives: [...new Set(others)],
+    exposed: owned > 0 && !others.length,
+  };
+}
+export function documentText(a: Area, p: Plan) {
+  return [
+    "# " + a.area + " · Handover",
+    "Lead by ticket count: " + a.lead?.name,
+    "Backup: " + p.backup.name,
+    ...questions.map((q, i) => "## " + q + "\n\n" + p.answers[i]),
+    "## Drill record\n\n" +
+      (confirmed(a, p) ? p.proof : "Pending verification"),
+    "## Evidence\n\n" +
+      a.items.map((t) => "- " + t.key + " — " + t.summary).join("\n"),
+  ].join("\n\n");
+}
+export function guidePage(spaceId: string, a: Area, p: Plan) {
+  if (!/^\d{1,20}$/.test(spaceId) || !p?.approved || !validDraft(p))
+    throw Error("Reviewed guide and numeric space ID required.");
+  const escape = (s: string) =>
+    s
+      .replaceAll("&", "&amp;")
+      .replaceAll("<", "&lt;")
+      .replaceAll(">", "&gt;")
+      .replaceAll("\n", "<br/>");
+  return {
+    spaceId,
+    status: "current",
+    title: ("RelayMind · " + a.area + " · " + a.items[0].key).slice(0, 220),
+    body: {
+      representation: "storage",
+      value: questions
+        .map((q, i) => "<h2>" + q + "</h2><p>" + escape(p.answers[i]) + "</p>")
+        .join(""),
+    },
+  };
+}

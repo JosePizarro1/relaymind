@@ -1,0 +1,31 @@
+{
+  "name": "relaymind",
+  "version": "0.1.0",
+  "private": true,
+  "scripts": {
+    "build": "node scripts/build.mjs",
+    "test": "node --import tsx --test tests/*.test.ts",
+    "check": "tsc --noEmit",
+    "verify": "npm run check && npm test && npm run build && node scripts/schema.mjs"
+  },
+  "dependencies": {
+    "@forge/api": "^8.6.0",
+    "@forge/bridge": "^7.5.0",
+    "@forge/kvs": "^2.1.4",
+    "@forge/resolver": "^2.0.2",
+    "@types/node": "^22.20.8",
+    "@types/react": "^18.3.32",
+    "@types/react-dom": "^18.3.7",
+    "esbuild": "^0.28.2",
+    "lucide-react": "^0.468.0",
+    "postcss": "^8.5.35",
+    "react": "^18.3.1",
+    "react-dom": "^18.3.1",
+    "tailwindcss": "3.4",
+    "tsx": "^4.23.15",
+    "typescript": "5.8"
+  },
+  "devDependencies": {
+    "@forge/manifest": "^13.10.0"
+  }
+}

@@ -1,0 +1,10 @@
+node_modules/
+static/app/
+DEMO.html
+*.zip
+*.log
+.env*
+.forge/
+.DS_Store
+.vscode/
+__pycache__/
