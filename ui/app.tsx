@@ -90,14 +90,19 @@ function download(name: string, text: string) {
   el.click();
   setTimeout(() => URL.revokeObjectURL(url), 3000);
 }
-function App() {
+function App({ initial = "" }: { initial?: string }) {
+  const [welcome, setWelcome] = useState(!LOCAL);
+  React.useEffect(() => {
+    if (initial) void scan();
+  }, []);
+
   const [publish, setPublish] = useState(false),
     [space, setSpace] = useState(""),
     [reset, setReset] = useState(false);
   const [tickets, setTickets] = useState<Ticket[]>(sample),
     [plans, setPlans] = useState<Plans>(restore);
   const [project, setProject] = useState(""),
-    [query, setQuery] = useState(""),
+    [query, setQuery] = useState(initial),
     [filter, setFilter] = useState(""),
     [term, setTerm] = useState("");
   const [page, setPage] = useState(0),
@@ -153,6 +158,7 @@ function App() {
     window.scrollTo(0, 0);
   }
   function loadDemo() {
+    setWelcome(false);
     setTickets(sample);
     setPlans(restore());
     setProject("");
@@ -172,6 +178,7 @@ function App() {
       const data = "body" in response ? response.body : response;
       if (!data.tickets.length)
         throw Error("No visible completed tickets. Try a different project.");
+      setWelcome(false);
       setProject(id);
       setTickets(data.tickets);
       setPlans(data.plans);
@@ -332,6 +339,57 @@ function App() {
       </div>
     );
   }
+  if (welcome)
+    return (
+      <main className="wrap">
+        <div className="panel max-w-2xl mx-auto p-7 mt-6">
+          <div className="flex items-center gap-3 mb-6">
+            <span className="logo">
+              <Orbit size={24} />
+            </span>
+            <strong>RelayMind for Jira</strong>
+          </div>
+          <h1>Who can step in?</h1>
+          <p>
+            Review up to 100 recently updated completed tickets. Only work you
+            can access is included.
+          </p>
+          <form
+            onSubmit={(e) => {
+              e.preventDefault();
+              void scan();
+            }}
+          >
+            <label>
+              Project key
+              <input
+                className="block mt-2 w-full"
+                placeholder="OPS"
+                required
+                disabled={busy}
+                value={query}
+                onChange={(e) => setQuery(e.target.value)}
+              />
+            </label>
+            <div className="flex flex-wrap gap-3">
+              <button disabled={busy} className="primary">
+                {busy ? "Scanning Jira…" : "Scan Jira"}
+                <ArrowRight size={16} />
+              </button>
+              <button
+                disabled={busy}
+                type="button"
+                className="btn"
+                onClick={loadDemo}
+              >
+                Explore sample data
+              </button>
+            </div>
+          </form>
+          {msg && <p role="alert">{msg}</p>}
+        </div>
+      </main>
+    );
   const saved = a && plans[a.id];
   const leadStat = areas.filter((x) => x.ranked.length === 1).length;
   const selected =
@@ -1119,4 +1177,30 @@ function App() {
     </>
   );
 }
-createRoot(document.getElementById("root")!).render(<App />);
+const root = createRoot(document.getElementById("root")!);
+async function boot() {
+  if (LOCAL) {
+    root.render(<App />);
+    return;
+  }
+  root.render(
+    <p role="status" className="p-5">
+      Connecting to Jira…
+    </p>,
+  );
+  try {
+    const { view } = await import("@forge/bridge");
+    const context = await view.getContext();
+    root.render(<App initial={context.extension.project?.key} />);
+  } catch {
+    root.render(
+      <div role="alert" className="p-5">
+        Jira context unavailable.{" "}
+        <button className="btn" onClick={() => void boot()}>
+          Retry connection
+        </button>
+      </div>,
+    );
+  }
+}
+void boot();

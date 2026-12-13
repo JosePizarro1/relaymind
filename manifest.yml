@@ -5,6 +5,12 @@ modules:
       resource: app
       resolver:
         function: backend
+  jira:projectPage:
+    - key: relaymind-project
+      title: RelayMind
+      resource: app
+      resolver:
+        function: backend
   rovo:agent:
     - key: relaymind-coach
       name: RelayMind Coach
