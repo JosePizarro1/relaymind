@@ -46,8 +46,12 @@ jobs:
           }
           quiet whoami --non-interactive
           grep -Fq 'ari:cloud:ecosystem::app/3232a78b-79a4-46dc-aca4-6c3aabd87312' manifest.yml
-          quiet lint --non-interactive
-          quiet deploy -e development --non-interactive
+          approval=()
+          if [[ "$(sha256sum manifest.yml | cut -d' ' -f1)" == "efa7d305cf8d9db64645eeb8f96958b9ae3b9a120f1c0546dcfe314955a21bba" ]]; then
+            approval=(--approve MAJOR_VERSION_RULE)
+          fi
+          quiet lint --non-interactive "${approval[@]}"
+          quiet deploy -e development --non-interactive "${approval[@]}"
           echo "Deployment verified in development"
           match_site() {
             node - "$log" <<'NODE'
@@ -62,7 +66,7 @@ jobs:
             quiet site provision --non-interactive
             site=$(match_site) || { echo "::error::Expected Jira host not found"; exit 1; }
             quiet install -e development -s "$site" -p Jira --confirm-scopes --non-interactive
-          elif [[ "$(sha256sum manifest.yml | cut -d' ' -f1)" == "efa7d305cf8d9db64645eeb8f96958b9ae3b9a120f1c0546dcfe314955a21bba" ]]; then
+          elif [[ ${#approval[@]} -gt 0 ]]; then
             site=$(match_site)
             quiet install --upgrade -e development -s "$site" -p Jira --confirm-scopes --non-interactive
           fi

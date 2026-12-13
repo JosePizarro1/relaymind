@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import { build } from "esbuild";
 import { example } from "./fixtures";
 
-async function sandbox(paged = false) {
+async function sandbox(paged = false, training = false) {
   const { outputFiles } = await build({
     entryPoints: ["src/index.ts"],
     write: false,
@@ -35,45 +35,91 @@ async function sandbox(paged = false) {
     "@forge/api": {
       route: String.raw,
       asUser: () => ({
-        requestJira: async (url: string) => ({
-          ok: !denied,
-          status: 403,
-          json: async () =>
-            url.includes("/issue/")
-              ? {
-                  fields: {
-                    project: { key: "OPS" },
-                    components: [{ name: "Orders" }],
-                  },
-                }
-              : {
-                  nextPageToken: paged ? "cursor" : undefined,
-                  issues: [
-                    ...(paged && url.includes("nextPageToken")
-                      ? [
-                          {
-                            key: "OPS-3",
-                            fields: {
-                              summary: "Follow up",
-                              assignee: { accountId: "a", displayName: "A" },
-                              components: [{ name: "Orders" }],
-                            },
-                          },
-                        ]
-                      : []),
-                    {
-                      key: "OPS-2",
-                      fields: {
-                        summary: "Sample",
-                        assignee: { accountId: "a", displayName: "A" },
-                        issuetype: { name: "Task" },
-                        components: [{ name: "Orders" }],
-                      },
-                    },
-                  ],
-                },
+        requestTeamworkGraph: async (_q: string, args: any) => ({
+          ok: true,
+          json: async () => ({
+            data: {
+              jiraWorkItemHierarchy: {
+                edges: [{ node: { title: args.workItemAri } }],
+              },
+            },
+          }),
         }),
+        requestJira: async (url: string, opts?: any) => {
+          if (url.includes("/createmeta/"))
+            return {
+              ok: true,
+              json: async () => ({ issueTypes: [{ name: "Tarea", id: "20" }] }),
+            };
+          if (url === "/rest/api/3/issue" && opts?.method === "POST") {
+            writes.push(JSON.parse(opts.body));
+            return { ok: true, json: async () => ({ key: "OPS-99" }) };
+          }
+          return {
+            ok: !denied,
+            status: 403,
+            json: async () =>
+              url.includes("/issue/")
+                ? {
+                    id: "123",
+                    key: "OPS-2",
+                    fields: {
+                      description: {
+                        content: [{ type: "text", text: "x".repeat(2000) }],
+                      },
+                      comment: { comments: [{ body: "Reviewed" }] },
+                      project: { key: "OPS" },
+                      components: [{ name: "Orders" }],
+                    },
+                  }
+                : {
+                    nextPageToken: paged ? "cursor" : undefined,
+                    issues: [
+                      ...(training
+                        ? [
+                            {
+                              key: "OPS-4",
+                              fields: {
+                                summary: "Other",
+                                assignee: { accountId: "b", displayName: "B" },
+                                issuetype: { name: "Support" },
+                              },
+                            },
+                          ]
+                        : []),
+                      ...(paged && url.includes("nextPageToken")
+                        ? [
+                            {
+                              key: "OPS-3",
+                              fields: {
+                                summary: "Follow up",
+                                assignee: { accountId: "a", displayName: "A" },
+                                components: [{ name: "Orders" }],
+                              },
+                            },
+                          ]
+                        : []),
+                      {
+                        key: "OPS-2",
+                        fields: {
+                          summary: "Sample",
+                          assignee: { accountId: "a", displayName: "A" },
+                          issuetype: { name: "Task" },
+                          components: [{ name: "Orders" }],
+                        },
+                      },
+                    ],
+                  },
+          };
+        },
         requestConfluence: async (url: string, options: any) => {
+          if (!options)
+            return {
+              ok: !denied,
+              json: async () => ({
+                results: [{ content: { id: "42", title: "Guide" } }],
+              }),
+            };
           writes.push({ url, options });
           return { ok: true, json: async () => ({ id: "543" }) };
         },
@@ -90,7 +136,7 @@ async function sandbox(paged = false) {
   );
   const run = (action: string, payload: any = {}, accountId = "jose-test") =>
     actions[action]({
-      context: { accountId },
+      context: { accountId, cloudId: "site" },
       payload: { project: "OPS", ...payload },
     });
   return {
@@ -98,6 +144,7 @@ async function sandbox(paged = false) {
     writes,
     deny: () => (denied = true),
     coach: mod.exports.inspectProject,
+    readCase: mod.exports.readCase,
   };
 }
 test("Jira scan and Rovo respect user failures and return evidence", async () => {
@@ -182,4 +229,47 @@ test("Ticket panel refuses invalid or unreadable issues", async () => {
   );
   deny();
   await assert.rejects(run("ticket", { issue: "OPS-2" }), /Cannot read/);
+});
+
+test("practice requires consent, a current review and a visible partner, then reuses the task", async () => {
+  const { run, writes } = await sandbox(false, true);
+  const id = "Orders/a",
+    plan = {
+      approved: true,
+      answers: example,
+      backup: { id: "b", name: "B" },
+      verified: false,
+      proof: "private",
+    };
+  const payload = { id, answers: example, confirm: true, backup: "b" };
+  await run("save", { id, plan });
+  await assert.rejects(run("practice", { ...payload, confirm: false }));
+  await assert.rejects(run("practice", { ...payload, answers: ["stale"] }));
+  await assert.rejects(run("practice", { ...payload, backup: "a" }));
+  await assert.rejects(run("practice", payload, "other"));
+  assert.equal(writes.length, 0);
+  assert.equal(await run("practice", payload), "OPS-99");
+  assert.equal(await run("practice", payload), "OPS-99");
+  assert.equal(writes.length, 1);
+  assert.equal(writes[0].fields.assignee.accountId, "b");
+  assert.equal(writes[0].fields.issuetype.id, "20");
+  assert.ok(!JSON.stringify(writes).includes(example[0]));
+  assert.ok(!JSON.stringify(writes).includes("private"));
+});
+test("case excerpts are bounded and respect Jira and Confluence access", async () => {
+  const { readCase, run, deny } = await sandbox();
+  const item = await readCase({ issueKey: "OPS-2" });
+  assert.equal(item.description.length, 1600);
+  assert.deepEqual(item.comments, ["Reviewed"]);
+  await assert.rejects(readCase({ issueKey: "OPS-2?fields=*" }));
+  assert.deepEqual(await run("guides", { term: "Team orders" }), [
+    { title: "Guide", id: "42" },
+  ]);
+  assert.deepEqual(await run("dependencies", { issue: "OPS-2" }), [
+    "ari:cloud:jira/site/issue/123",
+  ]);
+  deny();
+  await assert.rejects(readCase({ issueKey: "OPS-2" }));
+  await assert.rejects(run("guides", { term: "Team orders" }));
+  await assert.rejects(run("dependencies", { issue: "OPS-2" }));
 });
