@@ -2,6 +2,9 @@ export type Person = { id: string; name: string };
 export type Ticket = {
   key: string;
   summary: string;
+  effort?: number;
+  highPriority?: boolean;
+  blocks?: boolean;
   owner: Person | null;
   area: string;
 };
@@ -11,6 +14,7 @@ export type Plan = {
   approved: boolean;
   proof: string;
   verified: boolean;
+  documentation?: "covered" | "missing" | "unknown";
 };
 export type Plans = Record<string, Plan>;
 export const questions = [
@@ -71,22 +75,57 @@ export function confirmed(a: Area, p?: Plan) {
 }
 export function breakdown(a: Area, p?: Plan) {
   if (!a.assigned) return [];
+  const practiced = confirmed(a, p);
+  const assigned = a.items.filter((t) => t.owner);
+  function fraction(get: (t: Ticket) => boolean | undefined) {
+    const seen = assigned.map(get).filter((v) => v !== undefined);
+    return seen.length ? seen.filter(Boolean).length / seen.length : null;
+  }
+  function factor(label: string, weight: number, ratio: number | null) {
+    return {
+      label,
+      weight,
+      value: ratio === null ? null : Math.round(weight * ratio),
+    };
+  }
   return [
-    { label: "Top assignment share", value: Math.round(60 * a.share) },
-    { label: "Only one assignee", value: a.ranked.length === 1 ? 25 : 0 },
-    {
-      label: "At least three assigned tickets",
-      value: a.assigned >= 3 ? 15 : 0,
-    },
-    { label: "Witnessed practice", value: confirmed(a, p) ? -45 : 0 },
+    factor("Top assignment share", 25, a.share),
+    factor(
+      "Sole assignee without practiced cover",
+      20,
+      Number(a.ranked.length === 1 && !practiced),
+    ),
+    factor(
+      "Effort · 8h or more logged",
+      15,
+      fraction((t) => (t.effort === undefined ? undefined : t.effort >= 28800)),
+    ),
+    factor(
+      "Guide gap · manual review",
+      15,
+      p?.documentation === "missing"
+        ? 1
+        : p?.documentation === "covered"
+          ? 0
+          : null,
+    ),
+    factor(
+      "Blocks other work",
+      10,
+      fraction((t) => t.blocks),
+    ),
+    factor(
+      "High priority work",
+      10,
+      fraction((t) => t.highPriority),
+    ),
+    factor("No witnessed backup", 5, Number(!practiced)),
   ];
 }
 export function risk(a: Area, p?: Plan) {
-  if (!a.assigned) return null;
-  return Math.max(
-    0,
-    breakdown(a, p).reduce((sum, item) => sum + item.value, 0),
-  );
+  if (a.assigned < 5) return null;
+  const points = breakdown(a, p).reduce((n, f) => n + (f.value ?? 0), 0);
+  return Math.min(a.assigned < 10 ? 74 : 100, points);
 }
 export function level(n: number | null) {
   return n === null

@@ -1,3 +1,4 @@
+import { Tools, Practice, Projects } from "./Tools";
 import { hasRunEvidence } from "../src/model";
 import { Drill } from "./Drill";
 import { guidePage } from "../src/model";
@@ -67,7 +68,7 @@ function score(a: Area, p?: Plan) {
   const n = risk(a, p);
   return (
     <span className={"pill " + level(n)}>
-      {level(n)} {n ?? "—"}
+      {n === null && a.assigned ? "Limited" : level(n)} {n ?? "—"}
     </span>
   );
 }
@@ -332,6 +333,7 @@ function App({ initial = "" }: { initial?: string }) {
             Review up to 100 recently updated completed tickets. Only work you
             can access is included.
           </p>
+          <Projects />
           <form
             onSubmit={(e) => {
               e.preventDefault();
@@ -342,6 +344,7 @@ function App({ initial = "" }: { initial?: string }) {
               Project key
               <input
                 className="block mt-2 w-full"
+                list="projects"
                 placeholder="OPS"
                 required
                 disabled={busy}
@@ -362,11 +365,9 @@ function App({ initial = "" }: { initial?: string }) {
     );
   const saved = a && plans[a.id];
   const leadStat = areas.filter((x) => x.ranked.length === 1).length;
-  const selected =
-    critical[0] ||
-    [...areas].sort(
-      (x, y) => (risk(y, plans[y.id]) ?? -1) - (risk(x, plans[x.id]) ?? -1),
-    )[0];
+  const selected = [...areas].sort(
+    (x, y) => (risk(y, plans[y.id]) ?? -1) - (risk(x, plans[x.id]) ?? -1),
+  )[0];
   return (
     <>
       <header>
@@ -404,6 +405,7 @@ function App({ initial = "" }: { initial?: string }) {
             <span className="dot" /> JIRA · {project}
           </span>
           <span className="muted">{tickets.length} completed tickets</span>
+          <Projects />
           <form
             className="flex gap-2 flex-wrap"
             onSubmit={(e) => {
@@ -412,6 +414,7 @@ function App({ initial = "" }: { initial?: string }) {
             }}
           >
             <input
+              list="projects"
               aria-label="Project key"
               value={query}
               placeholder="Project key"
@@ -443,6 +446,23 @@ function App({ initial = "" }: { initial?: string }) {
             {draft ? (
               <section className="panel p-6 mt-5 form">
                 <h2>Handover interview</h2>
+                <Tools key={a.id} area={a.area} issue={a.items[0].key} />
+                <label>
+                  Documentation review
+                  <select
+                    value={draft.documentation ?? "unknown"}
+                    onChange={(e) =>
+                      setDraft({
+                        ...draft,
+                        documentation: e.target.value as Plan["documentation"],
+                      })
+                    }
+                  >
+                    <option value="unknown">Unverified</option>
+                    <option value="covered">Usable guide verified</option>
+                    <option value="missing">Gap confirmed with the team</option>
+                  </select>
+                </label>
                 <p>
                   Ask {a.lead?.name} to explain this process. Keep credentials
                   and personal details out of the notes.
@@ -567,7 +587,7 @@ function App({ initial = "" }: { initial?: string }) {
                   >
                     Save handover
                   </button>
-                  Projected risk {risk(a, draft)}
+                  Projected risk {risk(a, draft) ?? "· insufficient evidence"}
                 </div>
               </section>
             ) : (
@@ -576,31 +596,32 @@ function App({ initial = "" }: { initial?: string }) {
                   <h2>Why this score?</h2>
                   {a.assigned > 0 ? (
                     <div className="mt-4 mb-6">
-                      {breakdown(a, saved).map(({ label, value }) => (
+                      {breakdown(a, saved).map(({ label, value, weight }) => (
                         <div
                           className="flex justify-between py-2 border-b border-slate-100"
                           key={label}
                         >
                           <span>{label}</span>
-                          <b
-                            className={
-                              value < 0 ? "text-teal-700" : "text-indigo-700"
-                            }
-                          >
-                            {value > 0 ? "+" : ""}
-                            {value}
+                          <b className="text-indigo-700">
+                            {value === null
+                              ? "Unverified"
+                              : value + " / " + weight}
                           </b>
                         </div>
                       ))}
-                      <p>Minimum 0 · This index is not a probability.</p>
+                      <p>
+                        Unverified factors add no points. The index may
+                        underestimate exposure.
+                      </p>
                     </div>
                   ) : (
                     <p>Unassigned tickets cannot establish coverage.</p>
                   )}
-                  {a.assigned < 3 && (
+                  {a.assigned < 10 && (
                     <aside className="mb-4">
-                      Limited evidence. Check the workflow with its owner before
-                      acting.
+                      {a.assigned < 5
+                        ? "At least five assigned tickets are needed to score this process."
+                        : "Limited sample. Scores are capped at 74 until ten assigned tickets."}
                     </aside>
                   )}
                   <h2>Assignment evidence</h2>
@@ -656,7 +677,8 @@ function App({ initial = "" }: { initial?: string }) {
                   {confirmed(a, saved) && (
                     <aside className="mb-5">
                       <h3>
-                        Coverage gained · −{risk(a)! - risk(a, saved)!} points
+                        Coverage gained{" "}
+                        {risk(a) !== null && "· witnessed practice"}
                       </h3>
                       <p>{saved?.backup.name} completed a witnessed run.</p>
                       <button
@@ -669,9 +691,18 @@ function App({ initial = "" }: { initial?: string }) {
                   )}
                   <p>
                     Baseline {risk(a) ?? "unknown"} · Current{" "}
-                    {risk(a, saved) ?? "unknown"}. Only an attested practice run
-                    changes the score.
+                    {risk(a, saved) ?? "unknown"}. A documentation review or
+                    witnessed run can change this score.
                   </p>
+                  <Tools key={a.id} area={a.area} issue={a.items[0].key} />
+                  {saved?.approved && (
+                    <Practice
+                      key={JSON.stringify([a.id, saved])}
+                      area={a}
+                      project={project}
+                      plan={saved}
+                    />
+                  )}
                   {saved && <p>Backup: {saved.backup.name || "Pending"}</p>}
                   <div className="flex gap-3 flex-wrap my-5">
                     {a.lead && (
@@ -889,7 +920,7 @@ function App({ initial = "" }: { initial?: string }) {
                 <option>Critical</option>
                 <option>Watch</option>
                 <option>Lower</option>
-                <option>Unknown</option>
+                <option value="Unknown">Limited or unknown</option>
                 <option value="Single">Single assignee</option>
               </select>
             </div>
@@ -1063,9 +1094,12 @@ function App({ initial = "" }: { initial?: string }) {
               process uses the first component or falls back to issue type.
             </p>
             <p>
-              Risk = 60 × top share, rounded, plus 25 for a sole assignee and 15
-              for at least three assigned tickets. A witnessed drill subtracts
-              45, with a floor of zero. Critical starts at 75 and Watch at 50.
+              The index combines assignment share (25), sole responsibility
+              (20), logged effort (15), confirmed documentation gaps (15),
+              blocking links (10), high priorities (10) and lack of witnessed
+              cover (5). Unknown signals add zero. Watch begins at 50 and
+              critical at 75. Fewer than five assigned tickets receive no score.
+              Five to nine are capped at 74.
             </p>
             <p>
               This is a heuristic, not a probability. Small samples are
@@ -1163,7 +1197,11 @@ function TicketPanel({ issue }: { issue: string }) {
           ))}
         </div>
       )}
-      <p>Open RelayMind in this project to simulate an absence.</p>
+      {data.score === null && <p>Insufficient evidence for a risk score.</p>}
+      <Tools key={issue} area={data.area} issue={issue} />
+      <p>
+        Open RelayMind in the project to save a handover and schedule practice.
+      </p>
     </section>
   );
 }

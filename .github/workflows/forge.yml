@@ -62,6 +62,9 @@ jobs:
             quiet site provision --non-interactive
             site=$(match_site) || { echo "::error::Expected Jira host not found"; exit 1; }
             quiet install -e development -s "$site" -p Jira --confirm-scopes --non-interactive
+          elif [[ "$(sha256sum manifest.yml | cut -d' ' -f1)" == "efa7d305cf8d9db64645eeb8f96958b9ae3b9a120f1c0546dcfe314955a21bba" ]]; then
+            site=$(match_site)
+            quiet install --upgrade -e development -s "$site" -p Jira --confirm-scopes --non-interactive
           fi
           quiet install list -e development --json --non-interactive
           match_site >/dev/null && grep -qi jira "$log" || { echo "::error::Unable to verify installation"; exit 1; }

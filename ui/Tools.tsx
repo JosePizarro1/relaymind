@@ -1,0 +1,237 @@
+import React, { useState } from "react";
+import { Sparkles, BookOpen, GitFork } from "lucide-react";
+import type { Plan, Area } from "../src/model";
+async function call<T extends object>(
+  name: string,
+  args: Record<string, unknown>,
+) {
+  const { invoke } = await import("@forge/bridge");
+  const res = await invoke<T>(name, args);
+  return "body" in res ? res.body : res;
+}
+export function Projects() {
+  const [items, set] = useState<{ key: string; name: string }[]>([]);
+  React.useEffect(() => {
+    call<typeof items>("projects", {})
+      .then(set)
+      .catch(() => set([]));
+  }, []);
+  return (
+    <datalist id="projects">
+      {items.map((p) => (
+        <option key={p.key} value={p.key}>
+          {p.name}
+        </option>
+      ))}
+    </datalist>
+  );
+}
+export function Tools({ issue, area }: { issue: string; area: string }) {
+  const [busy, setBusy] = useState(false),
+    [message, set] = useState(""),
+    [term, search] = useState(area);
+  const [pages, results] = useState<{ id: string; title: string }[]>([]),
+    [related, links] = useState<string[]>([]);
+  async function run(kind: string) {
+    setBusy(true);
+    set("");
+    try {
+      if (kind === "coach") {
+        const { rovo } = await import("@forge/bridge");
+        if (!(await rovo.isEnabled())) throw Error();
+        await rovo.open({
+          type: "forge",
+          agentName: "RelayMind Coach",
+          agentKey: "relaymind-coach",
+          prompt:
+            "Use read-case on " +
+            issue +
+            ". Compare related completed work in " +
+            issue.split("-")[0] +
+            " and interview me about this workflow one question at a time. End with three answers for my handover.",
+        });
+        set(
+          "Review the three answers in Rovo and copy them into the interview before saving.",
+        );
+      } else if (kind === "pages") {
+        results([]);
+        const r = await call<typeof pages>("guides", { term });
+        results(r);
+        set(
+          r.length
+            ? "Open a candidate to check whether it covers the process."
+            : "No visible matches. Check the wording and space access.",
+        );
+      } else {
+        links([]);
+        const r = await call<string[]>("dependencies", { issue });
+        links(r);
+        set(
+          r.length
+            ? "Blocking relationships for " + issue
+            : "No visible blocking relationships for " + issue,
+        );
+      }
+    } catch {
+      set(
+        kind === "coach"
+          ? "Open RelayMind Coach in Rovo if enabled, or use the manual interview."
+          : kind === "pages"
+            ? "Confluence search unavailable. Check app connection and page access."
+            : "Teamwork Graph unavailable. Check linked work in Jira.",
+      );
+    } finally {
+      setBusy(false);
+    }
+  }
+  return (
+    <div className="my-4 rounded-xl border border-indigo-100 bg-indigo-50/40 p-4">
+      <div className="flex flex-wrap gap-2">
+        <button
+          type="button"
+          className="primary"
+          disabled={busy}
+          onClick={() => run("coach")}
+        >
+          <Sparkles size={16} />
+          Interview with Rovo
+        </button>
+        <button
+          type="button"
+          className="btn"
+          disabled={busy}
+          onClick={() => run("graph")}
+        >
+          <GitFork size={16} />
+          Dependencies
+        </button>
+      </div>
+      <p>
+        Rovo can read visible descriptions, comments and resolutions, starting
+        with {issue}.
+      </p>
+      <div className="flex flex-wrap gap-2 mt-3">
+        <input
+          aria-label="Confluence topic"
+          className="min-w-0 flex-1"
+          value={term}
+          maxLength={100}
+          onChange={(e) => {
+            search(e.target.value);
+            results([]);
+          }}
+        />
+        <button
+          type="button"
+          className="btn"
+          disabled={busy || !term.trim()}
+          onClick={() => run("pages")}
+        >
+          <BookOpen size={16} />
+          Find guides
+        </button>
+      </div>
+      <div role="status" className="mt-2 text-sm">
+        {busy ? "Checking access…" : message}
+      </div>
+      {pages.map((p) => (
+        <button
+          type="button"
+          key={p.id}
+          className="block mt-2 text-left text-indigo-700 underline"
+          onClick={async () => {
+            try {
+              await (
+                await import("@forge/bridge")
+              ).router.open("/wiki/pages/viewpage.action?pageId=" + p.id);
+            } catch {
+              set("Could not open page " + p.id);
+            }
+          }}
+        >
+          {p.title} ↗
+        </button>
+      ))}
+      {related.length > 0 && (
+        <ul className="list-disc pl-5 mt-3">
+          {related.map((title, i) => (
+            <li key={i}>{title}</li>
+          ))}
+        </ul>
+      )}
+    </div>
+  );
+}
+export function Practice({
+  project,
+  area,
+  plan,
+}: {
+  project: string;
+  area: Area;
+  plan: Plan;
+}) {
+  const [review, show] = useState(false),
+    [busy, setBusy] = useState(false),
+    [issue, done] = useState(""),
+    [error, set] = useState("");
+  async function create() {
+    setBusy(true);
+    set("");
+    try {
+      const { invoke } = await import("@forge/bridge");
+      const result = await invoke<string>("practice", {
+        project,
+        id: area.id,
+        backup: plan.backup.id,
+        answers: plan.answers,
+        confirm: true,
+      });
+      done(typeof result === "string" ? result : result.body);
+    } catch (e) {
+      set(String(e));
+    } finally {
+      setBusy(false);
+    }
+  }
+  if (!plan.backup.id)
+    return <p>Select a partner before scheduling practice.</p>;
+  if (issue)
+    return (
+      <button
+        className="btn"
+        onClick={async () => {
+          await (
+            await import("@forge/bridge")
+          ).router.open("/browse/" + encodeURIComponent(issue));
+        }}
+      >
+        Open practice task · {issue} ↗
+      </button>
+    );
+  if (!review)
+    return (
+      <button className="btn" onClick={() => show(true)}>
+        Prepare Jira task
+      </button>
+    );
+  return (
+    <aside>
+      <strong>Practice handover · {area.area}</strong>
+      <p>
+        Create a task in {project} assigned to {plan.backup.name}. Jira may
+        notify them. The task requests a witnessed run and omits interview
+        notes. Creating it does not verify practice.
+      </p>
+      <div className="flex gap-2 flex-wrap">
+        <button disabled={busy} className="primary" onClick={create}>
+          {busy ? "Creating…" : "Confirm and create"}
+        </button>
+        <button disabled={busy} className="btn" onClick={() => show(false)}>
+          Cancel
+        </button>
+      </div>
+      {error && <p role="alert">{error}</p>}
+    </aside>
+  );
+}

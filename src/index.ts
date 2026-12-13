@@ -4,6 +4,103 @@ import { kvs } from "@forge/kvs";
 import { createHash } from "node:crypto";
 import { group, projectKey, risk, Ticket, Plan } from "./model";
 const resolver = new Resolver();
+import { guides, dependencies } from "./context";
+export { readCase, guides } from "./context";
+import { validDraft } from "./model";
+resolver.define("projects", async () => {
+  const res = await api
+    .asUser()
+    .requestJira(route`/rest/api/3/project/search?maxResults=100&orderBy=name`);
+  if (!res.ok) throw Error("Enter the project key manually.");
+  return (await res.json()).values.map((p: any) => ({
+    key: p.key,
+    name: p.name,
+  }));
+});
+resolver.define("guides", ({ payload }) => guides({ term: payload.term }));
+resolver.define("dependencies", ({ payload, context }) =>
+  dependencies(payload.issue, context.cloudId),
+);
+resolver.define("practice", async ({ payload, context }) => {
+  const { project, id, backup, confirm } = payload;
+  const plan = await kvs.get<Plan>(storageKey(context.accountId, project, id));
+  if (
+    confirm !== true ||
+    !plan?.approved ||
+    !validDraft(plan) ||
+    !backup ||
+    backup !== plan.backup.id ||
+    JSON.stringify(payload.answers) !== JSON.stringify(plan.answers)
+  )
+    throw Error("Review the saved plan and partner before creating a task.");
+  const tickets = await load(project);
+  const area = group(tickets).find((a) => a.id === id);
+  if (
+    !area?.lead ||
+    area.lead.id === backup ||
+    !tickets.some((t) => t.owner?.id === backup)
+  )
+    throw Error("Refresh the project and select a distinct visible partner.");
+  const key =
+    "practice-" +
+    createHash("sha256")
+      .update(
+        JSON.stringify([context.accountId, project, id, backup, plan.answers]),
+      )
+      .digest("hex");
+  const existing = await kvs.get<string>(key);
+  if (existing === "pending")
+    throw Error("Check Jira for an earlier request before retrying.");
+  if (existing) return existing;
+  const meta = await api
+    .asUser()
+    .requestJira(route`/rest/api/3/issue/createmeta/${project}/issuetypes`);
+  if (!meta.ok) throw Error("Check Jira create permissions.");
+  const type = (await meta.json()).issueTypes?.find(
+    (t: any) => !t.subtask && /^(task|tarea)$/i.test(t.name),
+  );
+  if (!type) throw Error("This project needs a Task or Tarea issue type.");
+  const fields = {
+    project: { key: project },
+    issuetype: { id: type.id },
+    assignee: { accountId: backup },
+    summary: ("Practice handover · " + area.area).slice(0, 240),
+    description: {
+      type: "doc",
+      version: 1,
+      content: [
+        "Use the reviewed guide to complete an independent, safe run with a witness.",
+        "Record the result, recovery check and any gaps. Remove sensitive details before sharing.",
+      ].map((text) => ({
+        type: "paragraph",
+        content: [{ type: "text", text }],
+      })),
+    },
+  };
+  await kvs.set(key, "pending", {
+    keyPolicy: "FAIL_IF_EXISTS",
+    ttl: { value: 10, unit: "MINUTES" },
+  });
+  const res = await api
+    .asUser()
+    .requestJira(route`/rest/api/3/issue`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ fields }),
+    });
+  if (!res.ok) {
+    if (res.status < 500) await kvs.delete(key);
+    throw Error(
+      "Jira " +
+        res.status +
+        ". Check required fields and permission to assign tasks. Verify Jira before retrying.",
+    );
+  }
+  const created = (await res.json()).key;
+  if (!created) throw Error("Check Jira before retrying.");
+  await kvs.set(key, created);
+  return created;
+});
 async function load(key: string) {
   const jql =
     "project = " +
@@ -14,8 +111,8 @@ async function load(key: string) {
   let cursor: string | undefined;
   for (let page = 0; page < 5 && issues.size < 100; page++) {
     const endpoint = cursor
-      ? route`/rest/api/3/search/jql?jql=${jql}&fields=summary,assignee,components,issuetype&maxResults=100&nextPageToken=${cursor}`
-      : route`/rest/api/3/search/jql?jql=${jql}&fields=summary,assignee,components,issuetype&maxResults=100`;
+      ? route`/rest/api/3/search/jql?jql=${jql}&fields=summary,assignee,components,issuetype,timespent,priority,issuelinks&maxResults=100&nextPageToken=${cursor}`
+      : route`/rest/api/3/search/jql?jql=${jql}&fields=summary,assignee,components,issuetype,timespent,priority,issuelinks&maxResults=100`;
     const res = await api.asUser().requestJira(endpoint);
     if (!res.ok)
       throw Error(
@@ -35,6 +132,24 @@ async function load(key: string) {
     return {
       key: i.key,
       summary: f.summary,
+      ...(f.timespent > 0 ? { effort: f.timespent } : {}),
+      ...(f.priority?.name
+        ? {
+            highPriority:
+              /^(highest|high|critical|blocker|alta|muy alta|máxima|crítica)$/i.test(
+                f.priority.name,
+              ),
+          }
+        : {}),
+      ...(Array.isArray(f.issuelinks)
+        ? {
+            blocks: f.issuelinks.some(
+              (link: any) =>
+                link.outwardIssue &&
+                /^(blocks|bloquea)$/i.test(link.type?.outward),
+            ),
+          }
+        : {}),
       area: f.components?.[0]?.name || f.issuetype.name,
       owner: f.assignee
         ? { id: f.assignee.accountId, name: f.assignee.displayName }
@@ -110,6 +225,8 @@ resolver.define("save", async ({ payload, context }) => {
     !p.answers.every(
       (x: unknown) => typeof x === "string" && x.length <= 1400,
     ) ||
+    (p.documentation !== undefined &&
+      !["covered", "missing", "unknown"].includes(p.documentation)) ||
     typeof p.proof !== "string" ||
     typeof p.backup?.name !== "string" ||
     typeof p.backup.id !== "string" ||
@@ -145,7 +262,7 @@ export async function inspectProject(payload: { projectKey: string }) {
           .map((i) => i.key),
         otherAssignees: Math.max(0, a.ranked.length - 1),
         confidence:
-          a.assigned < 3 ? "limited sample" : "review with process owner",
+          a.assigned < 10 ? "limited sample" : "review with process owner",
       })),
   };
 }

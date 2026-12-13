@@ -172,7 +172,7 @@ test("Ticket panel reads the issue's project and omits the current key", async (
   assert.deepEqual(data.keys, ["OPS-3"]);
   assert.equal(data.area, "Orders");
   assert.equal(data.assigned, 2);
-  assert.equal(data.score, 85);
+  assert.equal(data.score, null);
 });
 test("Ticket panel refuses invalid or unreadable issues", async () => {
   const { run, deny } = await sandbox();

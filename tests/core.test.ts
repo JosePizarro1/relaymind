@@ -28,7 +28,7 @@ test("Reject expressions instead of project keys", () => {
 test("known sample", () => {
   assert.equal(areas.length, 6);
   assert.equal(a.area, "Payment recovery");
-  assert.equal(risk(a), 100);
+  assert.equal(risk(a), 50);
 });
 test("unassigned tickets yield unknown", () =>
   assert.equal(
@@ -38,7 +38,7 @@ test("unassigned tickets yield unknown", () =>
 test("exposure changes only with a recorded drill", () => {
   assert.ok(impact(a, a.lead!.id).exposed);
   assert.ok(!impact(a, a.lead!.id, plan).exposed);
-  assert.equal(risk(a, plan), 55);
+  assert.equal(risk(a, plan), 25);
 });
 test("a draft or missing evidence cannot reduce risk", () => {
   for (const p of [
@@ -48,7 +48,7 @@ test("a draft or missing evidence cannot reduce risk", () => {
     { ...plan, verified: false },
     { ...plan, backup: a.lead! },
   ])
-    assert.equal(risk(a, p), 100);
+    assert.equal(risk(a, p), 50);
 });
 test("handover export includes evidence", () => {
   assert.ok(validDraft(plan) && confirmed(a, plan));
@@ -79,10 +79,10 @@ test("escape markup, omit private proof and ticket summaries", () => {
   );
 });
 import { breakdown } from "../src/model";
-test("explanation shows exactly where the 45 point reduction comes from", () => {
+test("missing factors stay unknown and a drill offsets exposure", () => {
   assert.deepEqual(
     breakdown(a, plan).map((x) => x.value),
-    [60, 25, 15, -45],
+    [25, 0, null, null, null, null, 0],
   );
   assert.deepEqual(breakdown(group([{ ...sample[0], owner: null }])[0]), []);
 });
@@ -93,8 +93,25 @@ test("simultaneous absence of owner and trained backup reopens the gap", () => {
   assert.equal(impact(a, [lead], plan).exposed, false);
 });
 test("a rehearsal alone never counts as evidence of a completed run", () => {
-  assert.equal(
-    risk(a, { ...plan, proof: "Rehearsal: 3/3 demonstrated." }),
-    100,
-  );
+  assert.equal(risk(a, { ...plan, proof: "Rehearsal: 3/3 demonstrated." }), 50);
+});
+
+test("two assignments cannot trigger a false emergency", () => {
+  for (const n of [2, 4, 5, 9, 10]) {
+    const [area] = group(
+      Array.from({ length: n }, (_, i) => ({
+        ...sample[0],
+        key: "OPS-" + i,
+        effort: 28800,
+        highPriority: true,
+        blocks: true,
+      })),
+    );
+    const gap = { ...plan, verified: false, documentation: "missing" as const };
+    assert.equal(risk(area, gap), n < 5 ? null : n < 10 ? 74 : 100);
+    if (n === 10) {
+      assert.equal(risk(area, { ...gap, documentation: "covered" }), 85);
+      assert.equal(risk(area, { ...plan, documentation: "covered" }), 60);
+    }
+  }
 });
