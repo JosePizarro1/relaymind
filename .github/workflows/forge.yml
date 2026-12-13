@@ -45,22 +45,24 @@ jobs:
             fi
           }
           quiet whoami --non-interactive
-          [[ "$GITHUB_RUN_NUMBER" == 2 && "$GITHUB_RUN_ATTEMPT" == 1 ]] || exit 1
-          quiet developer-spaces list --json --non-interactive
-          space=$(node - "$log" <<'NODE'
-          const data=JSON.parse(require('fs').readFileSync(process.argv[2],'utf8'))
-          const hash=v=>require('crypto').createHash('sha256').update(v).digest('hex')
-          function check(obj){
-            if(!obj||typeof obj!=='object')return
-            if(obj.name==='RelayMind' && typeof obj.id==='string' && hash(obj.id.split('/').pop())==='a08c06e20a64caf42763bde60f0e2668e381264eea2df8a1ebaacb2d2f00f285'){
-              console.log(obj.id);process.exit(0)
-            }
-            Object.values(obj).forEach(check)
-          }
-          check(data);console.error('Expected developer space not found');process.exit(1)
+          grep -Fq 'ari:cloud:ecosystem::app/3232a78b-79a4-46dc-aca4-6c3aabd87312' manifest.yml
+          quiet lint --non-interactive
+          quiet deploy -e development --non-interactive
+          echo "Deployment verified in development"
+          match_site() {
+            node - "$log" <<'NODE'
+          const text=require("fs").readFileSync(process.argv[2],"utf8")
+          const host=(text.match(/[a-z0-9-]+\.atlassian\.net/ig)||[]).find(h=>require("crypto").createHash("sha256").update(h.toLowerCase()).digest("hex")==="08fc41a135db0645e8e62ed02bf7b55c70ca9df3a7529fa8ed03ac3ff3adb319")
+          if(!host)process.exit(1)
+          console.log(host)
           NODE
-          )
-          echo "Verified RelayMind developer space"
-          quiet register RelayMind --developer-space-id "$space" --accept-terms --non-interactive
-          grep -Eo 'ari:cloud:ecosystem::app/[0-9a-f-]{36}' manifest.yml
-          echo "Registration complete"
+          }
+          quiet install list -e development --json --non-interactive
+          if ! match_site >/dev/null; then
+            quiet site provision --non-interactive
+            site=$(match_site) || { echo "::error::Expected Jira host not found"; exit 1; }
+            quiet install -e development -s "$site" -p Jira --confirm-scopes --non-interactive
+          fi
+          quiet install list -e development --json --non-interactive
+          match_site >/dev/null && grep -qi jira "$log" || { echo "::error::Unable to verify installation"; exit 1; }
+          echo "Installation verified on the expected Jira development site"
