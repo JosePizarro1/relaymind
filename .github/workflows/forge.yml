@@ -1,0 +1,101 @@
+name: RelayMind Forge
+on:
+  push:
+    branches: [main]
+    paths: [.github/workflows/forge.yml]
+  workflow_dispatch:
+    inputs:
+      operation:
+        type: choice
+        description: Development site only
+        options: [site, register, deploy, install, upgrade]
+        default: site
+        required: true
+      space_id:
+        description: RelayMind Developer Space ID (register only)
+        required: false
+      accept_terms:
+        description: I accept the Atlassian developer terms for registration
+        type: boolean
+        default: false
+      confirm_scopes:
+        description: I approve the manifest permissions for this development installation
+        type: boolean
+        default: false
+permissions:
+  contents: read
+concurrency:
+  group: relaymind-development
+  cancel-in-progress: false
+jobs:
+  development:
+    if: github.ref == 'refs/heads/main' && github.repository == 'JosePizarro1/relaymind'
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    env:
+      OP: ${{ inputs.operation || 'site' }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Install Forge CLI
+        run: |
+          npm install -g @forge/cli@16.1.0 --no-audit --no-fund
+          forge settings set usage-analytics false
+      - name: Build and test
+        if: env.OP != 'site'
+        run: |
+          npm ci
+          npm run verify
+      - name: Authenticate and run the selected Forge operation
+        env:
+          FORGE_EMAIL: ${{ secrets.FORGE_EMAIL }}
+          FORGE_API_TOKEN: ${{ secrets.FORGE_API_TOKEN }}
+          APP_ID: ${{ vars.FORGE_APP_ID }}
+          SPACE: ${{ inputs.space_id }}
+          ACCEPT: ${{ inputs.accept_terms }}
+          APPROVE: ${{ inputs.confirm_scopes }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          test -n "$FORGE_EMAIL" && test -n "$FORGE_API_TOKEN" || { echo "::error::Missing Forge credentials"; exit 1; }
+          quiet() {
+            if ! "$@" >"$RUNNER_TEMP/forge.log" 2>&1; then
+              echo "::error::Forge $2 failed. Raw logs withheld on this public repository."
+              if grep -Eqi 'unauthori[sz]ed|invalid.*token|authentication failed|not logged in' "$RUNNER_TEMP/forge.log"; then echo "Check Forge credentials and expiry."; fi
+              if grep -Eqi 'capacity|pool is full' "$RUNNER_TEMP/forge.log"; then echo "Site capacity reached. Retry later."; fi
+              exit 1
+            fi
+          }
+          trap 'rm -f "$RUNNER_TEMP/forge.log"' EXIT
+          quiet forge whoami --non-interactive
+          echo "Forge authentication succeeded."
+          case "$OP" in
+            site)
+              quiet forge site provision --non-interactive
+              echo "Site provision completed. Find your Jira site at https://start.atlassian.com/" >> "$GITHUB_STEP_SUMMARY"
+              ;;
+            register)
+              [[ "$ACCEPT" == true && -n "$SPACE" && -z "$APP_ID" ]] || exit 1
+              quiet forge register RelayMind --developer-space-id "$SPACE" --accept-terms --non-interactive
+              echo "Copy the app UUID from Developer Console into the FORGE_APP_ID repository variable." >> "$GITHUB_STEP_SUMMARY"
+              ;;
+            deploy|install|upgrade)
+              [[ "$APP_ID" =~ ^[0-9a-fA-F]{8}(-[0-9a-fA-F]{4}){3}-[0-9a-fA-F]{12}$ ]] || { echo "::error::Set FORGE_APP_ID to your registered app UUID."; exit 1; }
+              sed -i "s/00000000-0000-4000-8000-000000000000/$APP_ID/" manifest.yml
+              if [[ "$OP" == deploy ]]; then
+                quiet forge lint --non-interactive
+                quiet forge deploy -e development --non-interactive
+              else
+                [[ "$APPROVE" == true ]] || exit 1
+                extra=()
+                if [[ "$OP" == upgrade ]]; then extra+=(--upgrade); fi
+                quiet forge install --demo-site -p Jira -e development --non-interactive --confirm-scopes "${extra[@]}"
+              fi
+              ;;
+            *) exit 1 ;;
+          esac
+          echo "Forge operation completed."
