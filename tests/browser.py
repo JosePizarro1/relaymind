@@ -44,6 +44,7 @@ with sync_playwright() as pw:
     p.set_viewport_size({'width':390,'height':844})
     p.screenshot(path='../mobile.png')
     assert p.evaluate('document.body.scrollWidth<=innerWidth')
+    assert p.locator("table").evaluate("el=>el.scrollWidth<=el.clientWidth")
     p.get_by_label('Search').fill('Vendor')
     assert p.locator('tbody tr').count()==1
     assert not errors,errors
