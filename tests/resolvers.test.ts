@@ -38,32 +38,40 @@ async function sandbox(paged = false) {
         requestJira: async (url: string) => ({
           ok: !denied,
           status: 403,
-          json: async () => ({
-            nextPageToken: paged ? "cursor" : undefined,
-            issues: [
-              ...(paged && url.includes("nextPageToken")
-                ? [
+          json: async () =>
+            url.includes("/issue/")
+              ? {
+                  fields: {
+                    project: { key: "OPS" },
+                    components: [{ name: "Orders" }],
+                  },
+                }
+              : {
+                  nextPageToken: paged ? "cursor" : undefined,
+                  issues: [
+                    ...(paged && url.includes("nextPageToken")
+                      ? [
+                          {
+                            key: "OPS-3",
+                            fields: {
+                              summary: "Follow up",
+                              assignee: { accountId: "a", displayName: "A" },
+                              components: [{ name: "Orders" }],
+                            },
+                          },
+                        ]
+                      : []),
                     {
-                      key: "OPS-3",
+                      key: "OPS-2",
                       fields: {
-                        summary: "Follow up",
+                        summary: "Sample",
                         assignee: { accountId: "a", displayName: "A" },
+                        issuetype: { name: "Task" },
                         components: [{ name: "Orders" }],
                       },
                     },
-                  ]
-                : []),
-              {
-                key: "OPS-2",
-                fields: {
-                  summary: "Sample",
-                  assignee: { accountId: "a", displayName: "A" },
-                  issuetype: { name: "Task" },
-                  components: [{ name: "Orders" }],
+                  ],
                 },
-              },
-            ],
-          }),
         }),
         requestConfluence: async (url: string, options: any) => {
           writes.push({ url, options });
@@ -157,4 +165,21 @@ test("Rovo merges repeated Jira pages and flags sparse evidence", async () => {
   assert.equal(data.sampleSize, 2);
   assert.deepEqual(data.areas[0].evidence, ["OPS-2", "OPS-3"]);
   assert.equal(data.areas[0].confidence, "limited sample");
+});
+test("Ticket panel reads the issue's project and omits the current key", async () => {
+  const { run } = await sandbox(true);
+  const data = await run("ticket", { issue: "OPS-2" });
+  assert.deepEqual(data.keys, ["OPS-3"]);
+  assert.equal(data.area, "Orders");
+  assert.equal(data.assigned, 2);
+  assert.equal(data.score, 85);
+});
+test("Ticket panel refuses invalid or unreadable issues", async () => {
+  const { run, deny } = await sandbox();
+  await assert.rejects(
+    run("ticket", { issue: "OPS-2?fields=*" }),
+    /Invalid issue/,
+  );
+  deny();
+  await assert.rejects(run("ticket", { issue: "OPS-2" }), /Cannot read/);
 });

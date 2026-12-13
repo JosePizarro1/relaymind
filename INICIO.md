@@ -1,5 +1,15 @@
 # RelayMind · Inicio rápido
 
+## ¿Dónde se ve dentro de Jira?
+
+Abre **JIRA-PREVIEW.html** después de extraer el ZIP. Esta simulación incluye el menú exterior ilustrativo. La interfaz interna se compila con un adaptador de prueba. No se conecta a Jira, Confluence ni Rovo.
+
+1. En Apps → RelayMind escribe OPS y pulsa Scan Jira.
+2. En OPS / RelayMind se abre el mismo tablero con el proyecto ya seleccionado.
+3. En OPS-311 pulsa Abrir RelayMind. Este panel contextual muestra el proceso y otros tickets relacionados.
+
+Para la instalación real sigue los pasos de desarrollo de abajo. Forge instala la aplicación en el sitio de prueba. No necesitas una extensión en tu navegador. El sitio debe tener tickets completados y asignados para mostrar resultados reales. En la página global también puedes elegir Explore sample data.
+
 ## Desde el ZIP
 
 Extrae toda la carpeta y abre DEMO.html con Chrome o Edge. No necesitas instalar nada para esta demo. La interfaz y la presentación están en inglés para el jurado.

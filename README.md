@@ -41,6 +41,18 @@ npm run verify
 
 Open **DEMO.html** in your browser. The build produces a standalone demo and a separate Forge Custom UI bundle in `static/app`. The demo runs offline with fictional data. No API keys are needed.
 
+## Where it appears in Jira
+
+Open **JIRA-PREVIEW.html** after building for an interactive offline walkthrough. Its illustrative shell uses a simulated bridge. The actual Forge resource uses the Atlassian bridge. No browser extension is required.
+
+| Entry point | What opens |
+| --- | --- |
+| Apps → RelayMind | Choose a project key or explore sample data. |
+| Project → RelayMind | Scan the active project using its Jira context. |
+| Issue → RelayMind | Check process coverage and open related tickets. |
+
+Run `python tests/preview.py` to check all three simulated entry points. An authenticated smoke test in Jira is still required.
+
 ## Try the scenario
 
 1. Select **Simulate absence** for Maya Chen. Payment recovery has six assigned tickets and no second observed assignee.
