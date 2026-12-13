@@ -64,6 +64,9 @@ function Avatar({ p }: { p: Person }) {
     </span>
   );
 }
+function caseCount(a: Area, id: string) {
+  return a.ranked.find((r) => r.person.id === id)?.count ?? 0;
+}
 function score(a: Area, p?: Plan) {
   const n = risk(a, p);
   return (
@@ -204,7 +207,7 @@ function App({ initial = "" }: { initial?: string }) {
     open(x);
     setDraft(
       plans[x.id] || {
-        backup: people.find((y) => y.id !== x.lead?.id) || { id: "", name: "" },
+        backup: { id: "", name: "" },
         answers: ["", "", ""],
         approved: false,
         verified: false,
@@ -474,27 +477,41 @@ function App({ initial = "" }: { initial?: string }) {
                     onChange={(e) =>
                       setDraft({
                         ...draft,
-                        backup: people.find((p) => p.id === e.target.value)!,
+                        backup: people.find((p) => p.id === e.target.value) ?? {
+                          id: "",
+                          name: "",
+                        },
                         verified: false,
                         proof: "",
                         approved: false,
                       })
                     }
                   >
-                    {!people.some((p) => p.id === draft.backup.id) && (
-                      <option value={draft.backup.id}>
-                        {draft.backup.name || "No alternative assignee"}
-                      </option>
-                    )}
+                    <option value="">Choose a teammate</option>
+                    {draft.backup.id &&
+                      !people.some((p) => p.id === draft.backup.id) && (
+                        <option value={draft.backup.id}>
+                          {draft.backup.name || "No alternative assignee"}
+                        </option>
+                      )}
                     {people
                       .filter((p) => p.id !== a.lead?.id)
+                      .sort(
+                        (l, r) =>
+                          caseCount(a, r.id) - caseCount(a, l.id) ||
+                          l.name.localeCompare(r.name),
+                      )
                       .map((p) => (
                         <option key={p.id} value={p.id}>
-                          {p.name}
+                          {p.name} · {caseCount(a, p.id)} in this group
                         </option>
                       ))}
                   </select>
                 </label>
+                <p>
+                  Counts reflect completed assignments in this group. Confirm
+                  skills with the partner before scheduling a run.
+                </p>
                 {questions.map((q, i) => (
                   <label key={q}>
                     {i + 1}. {q}
@@ -625,6 +642,18 @@ function App({ initial = "" }: { initial?: string }) {
                     </aside>
                   )}
                   <h2>Assignment evidence</h2>
+                  {a.ranked[1] ? (
+                    <aside className="mt-3">
+                      Ask {a.ranked[1].person.name} about coverage. They were
+                      assigned {a.ranked[1].count} of these tickets. Verify
+                      experience before choosing a partner.
+                    </aside>
+                  ) : (
+                    <p>
+                      No second assignee is visible in this group. Ask the team
+                      who can practice.
+                    </p>
+                  )}
                   <p>
                     {a.assigned} assigned of {a.items.length} tickets.
                     Assignment alone cannot establish expertise.

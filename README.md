@@ -44,9 +44,11 @@ The interactive setup verifies the code, runs Forge CLI 16.1.0 through npm, sign
 
 | Jira entry point | Behavior |
 | --- | --- |
-| Apps → RelayMind | Scan a project by key using the signed-in user's Jira permissions. |
+| Apps → RelayMind | Choose a suggested project or enter a key. Inspect seven signals and check the sample size. |
 | Project → RelayMind | Load completed work for the current project. |
-| Issue → RelayMind | Inspect the related process and navigate to source tickets. |
+| Issue → RelayMind | Inspect related tickets, open Rovo Coach, check dependencies and find guides. |
+
+**Try a handover.** Open a process and select **Start handover**. Interview the owner with Rovo and copy the reviewed answers into the form. Choose a partner and save the approved guide. **Prepare Jira task** shows the assignment before you confirm. Record evidence only after an independent run.
 
 The UI requires Forge. The only build output is the hosted Custom UI resource in `static/app`. Unit tests use isolated data from `tests/`. No sample tickets are bundled in the app.
 
