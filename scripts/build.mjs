@@ -34,3 +34,4 @@ for (const local of [true, false]) {
   fs.writeFileSync(local ? "DEMO.html" : "static/app/index.html", html);
 }
 fs.writeFileSync('static/app/orbit.svg','<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 32 32"><rect width="32" height="32" rx="8" fill="#5446d9"/><circle cx="16" cy="16" r="10" fill="none" stroke="white" stroke-width="2"/><circle cx="16" cy="16" r="4" fill="white"/><circle cx="24" cy="10" r="4" fill="#6defcb"/></svg>')
+await import("./preview.mjs");
