@@ -48,10 +48,10 @@ export function Tools({ issue, area }: { issue: string; area: string }) {
             issue +
             ". Compare related completed work in " +
             issue.split("-")[0] +
-            " and interview me about this workflow one question at a time. End with three answers for my handover.",
+            " and interview me about this workflow one question at a time. Summarize my three answers and offer to save them with save-interview after I confirm.",
         });
         set(
-          "Review the three answers in Rovo and copy them into the interview before saving.",
+          "Confirm saving in Rovo. Open the handover form and refresh your private draft.",
         );
       } else if (kind === "pages") {
         results([]);
@@ -232,6 +232,111 @@ export function Practice({
         </button>
       </div>
       {error && <p role="alert">{error}</p>}
+    </aside>
+  );
+}
+import type { Interview } from "../src/model";
+export function InterviewInbox({
+  area,
+  project,
+  apply,
+}: {
+  area: string;
+  project: string;
+  apply: (answers: string[]) => void;
+}) {
+  const [record, setRecord] = useState<Interview | null>(null);
+  const [state, setState] = useState("Loading…");
+  const [expanded, show] = useState(false);
+  const request = React.useRef(0);
+  async function refresh() {
+    const n = ++request.current;
+    setState("Loading…");
+    try {
+      const r = await call<{ record: Interview | null }>("latestInterview", {
+        area,
+        project,
+      });
+      if (request.current !== n) return;
+      setRecord(r.record);
+      setState(
+        r.record
+          ? ""
+          : "No saved interview yet. Finish the chat and confirm saving in Rovo.",
+      );
+    } catch {
+      if (request.current === n) {
+        setRecord(null);
+        setState(
+          "Cannot load the interview. Check access to the original issue.",
+        );
+      }
+    }
+  }
+  React.useEffect(() => {
+    void refresh();
+    const onFocus = () => void refresh();
+    window.addEventListener("focus", onFocus);
+    return () => {
+      request.current++;
+      window.removeEventListener("focus", onFocus);
+    };
+  }, [project, area]);
+  return (
+    <aside className="my-4">
+      <div className="flex flex-wrap items-center gap-3 justify-between">
+        <strong>Private Rovo draft</strong>
+        <button
+          className="btn"
+          type="button"
+          disabled={state === "Loading…"}
+          onClick={() => void refresh()}
+        >
+          Refresh draft
+        </button>
+      </div>
+      <p role="status">
+        {state ||
+          (record
+            ? record.issue + " · " + new Date(record.savedAt).toLocaleString()
+            : "")}
+      </p>
+      {record && !state && (
+        <>
+          <button type="button" className="btn" onClick={() => show(!expanded)}>
+            {expanded ? "Hide draft" : "Review answers"}
+          </button>
+          {expanded && (
+            <>
+              {record.answers.map((a, i) => (
+                <p key={i} className="break-words whitespace-pre-wrap">
+                  <strong>{["Trigger", "Execution", "Recovery"][i]}</strong>
+                  <br />
+                  {a}
+                </p>
+              ))}
+              <p>
+                Use these answers to replace the form text and clear approval
+                and practice evidence in the editor. The saved handover stays
+                unchanged until you save.
+              </p>
+              <button
+                type="button"
+                className="primary"
+                onClick={() => {
+                  apply([...record.answers]);
+                  show(false);
+                  setState(
+                    "Answers loaded. Review and save the handover below.",
+                  );
+                }}
+              >
+                Use answers in editor
+              </button>
+            </>
+          )}
+        </>
+      )}
     </aside>
   );
 }

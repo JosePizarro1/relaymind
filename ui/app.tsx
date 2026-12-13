@@ -1,4 +1,4 @@
-import { Tools, Practice, Projects } from "./Tools";
+import { InterviewInbox, Tools, Practice, Projects } from "./Tools";
 import { hasRunEvidence } from "../src/model";
 import { Drill } from "./Drill";
 import { guidePage } from "../src/model";
@@ -450,6 +450,21 @@ function App({ initial = "" }: { initial?: string }) {
               <section className="panel p-6 mt-5 form">
                 <h2>Handover interview</h2>
                 <Tools key={a.id} area={a.area} issue={a.items[0].key} />
+                <InterviewInbox
+                  key={a.id}
+                  area={a.area}
+                  project={project}
+                  apply={(answers) =>
+                    setDraft({
+                      ...draft,
+                      answers,
+                      approved: false,
+                      verified: false,
+                      proof: "",
+                      documentation: "unknown",
+                    })
+                  }
+                />
                 <label>
                   Documentation review
                   <select

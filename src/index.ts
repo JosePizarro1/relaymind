@@ -7,6 +7,65 @@ const resolver = new Resolver();
 import { guides, dependencies } from "./context";
 export { readCase, guides } from "./context";
 import { validDraft } from "./model";
+import { issueKey } from "./context";
+import type { Interview } from "./model";
+function interviewKey(
+  account: string | undefined,
+  project: string,
+  area: string,
+) {
+  return "interview-" + storageKey(account, project, area);
+}
+async function sourceGroup(value: unknown) {
+  const key = issueKey(value);
+  const response = await api
+    .asUser()
+    .requestJira(
+      route`/rest/api/3/issue/${key}?fields=project,components,issuetype`,
+    );
+  if (!response.ok) throw Error("Check access to the source issue.");
+  const { fields, key: actual } = await response.json();
+  const project = projectKey(fields.project.key);
+  const area = fields.components?.[0]?.name || fields.issuetype?.name;
+  if (!area || actual !== key || !key.startsWith(project + "-"))
+    throw Error("Review the current Jira issue key.");
+  return { area, project, key };
+}
+export async function captureInterview(
+  payload: {
+    issueKey: string;
+    trigger: string;
+    execution: string;
+    recovery: string;
+  },
+  context: { accountId?: string },
+) {
+  if (!context?.accountId) throw Error("A signed-in user is required.");
+  const answers = [payload.trigger, payload.execution, payload.recovery];
+  if (!validDraft({ answers }))
+    throw Error("Provide three reviewed answers of 12–1400 characters each.");
+  const { area, project, key } = await sourceGroup(payload.issueKey);
+  const record: Interview = {
+    issue: key,
+    answers: answers.map((s) => s.trim()),
+    savedAt: new Date().toISOString(),
+  };
+  await kvs.set(interviewKey(context.accountId, project, area), record, {
+    ttl: { value: 30, unit: "DAYS" },
+  });
+  return { saved: true, project, area, issue: key, retentionDays: 30 };
+}
+resolver.define("latestInterview", async ({ payload, context }) => {
+  const project = projectKey(payload.project);
+  const record = await kvs.get<Interview>(
+    interviewKey(context.accountId, project, payload.area),
+  );
+  if (!record) return { record: null };
+  const source = await sourceGroup(record.issue);
+  if (source.area !== payload.area || source.project !== project)
+    throw Error("Source group changed.");
+  return { record };
+});
 resolver.define("projects", async () => {
   const res = await api
     .asUser()
@@ -81,13 +140,11 @@ resolver.define("practice", async ({ payload, context }) => {
     keyPolicy: "FAIL_IF_EXISTS",
     ttl: { value: 10, unit: "MINUTES" },
   });
-  const res = await api
-    .asUser()
-    .requestJira(route`/rest/api/3/issue`, {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ fields }),
-    });
+  const res = await api.asUser().requestJira(route`/rest/api/3/issue`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ fields }),
+  });
   if (!res.ok) {
     if (res.status < 500) await kvs.delete(key);
     throw Error(

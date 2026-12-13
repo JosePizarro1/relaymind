@@ -54,7 +54,8 @@ export function group(tickets: Ticket[]) {
   }).sort((a, b) => b.share - a.share || b.assigned - a.assigned);
 }
 export type Area = ReturnType<typeof group>[number];
-export function validDraft(p: Plan) {
+export type Interview = { issue: string; answers: string[]; savedAt: string };
+export function validDraft(p: Pick<Plan, "answers">) {
   return (
     p.answers.length === 3 &&
     p.answers.every(

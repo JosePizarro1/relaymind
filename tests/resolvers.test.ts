@@ -143,6 +143,7 @@ async function sandbox(paged = false, training = false) {
     run,
     writes,
     deny: () => (denied = true),
+    capture: mod.exports.captureInterview,
     coach: mod.exports.inspectProject,
     readCase: mod.exports.readCase,
   };
@@ -272,4 +273,33 @@ test("case excerpts are bounded and respect Jira and Confluence access", async (
   await assert.rejects(readCase({ issueKey: "OPS-2" }));
   await assert.rejects(run("guides", { term: "Team orders" }));
   await assert.rejects(run("dependencies", { issue: "OPS-2" }));
+});
+test("Rovo drafts are private, source-checked and separate from approved plans", async () => {
+  const { capture, run, deny } = await sandbox();
+  const input = {
+    issueKey: "OPS-2",
+    trigger: example[0],
+    execution: example[1],
+    recovery: example[2],
+    accountId: "victim",
+    approved: true,
+  };
+  const user = { accountId: "jose-test" },
+    fetch = (who?: string) => run("latestInterview", { area: "Orders" }, who);
+  await assert.rejects(capture(input, {}));
+  await assert.rejects(capture({ ...input, recovery: "" }, user));
+  await assert.rejects(capture({ ...input, trigger: "a".repeat(1401) }, user));
+  assert.equal((await capture(input, user)).saved, true);
+  assert.equal((await fetch("victim")).record, null);
+  assert.equal(
+    (await run("latestInterview", { area: "Orders", project: "QA" })).record,
+    null,
+  );
+  const { record } = await fetch();
+  assert.deepEqual(record.answers, example);
+  assert.equal(record.approved, undefined);
+  assert.deepEqual((await run("scan")).plans, {});
+  deny();
+  await assert.rejects(fetch());
+  await assert.rejects(capture(input, user));
 });
