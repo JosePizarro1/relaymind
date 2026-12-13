@@ -17,7 +17,6 @@ import {
   Layers,
   Network,
   Orbit,
-  RotateCcw,
   Search,
   ShieldCheck,
   TriangleAlert,
@@ -44,16 +43,6 @@ import {
   validDraft,
   projectKey,
 } from "../src/model";
-import { sample, example } from "./sample";
-declare const LOCAL: boolean;
-const key = "relaymind.demo.v1";
-function restore(): Plans {
-  try {
-    return JSON.parse(localStorage.getItem(key) || "{}");
-  } catch {
-    return {};
-  }
-}
 const tabs = ["Overview", "Knowledge map", "What if", "Handovers"];
 const icons = [Layers, Network, FlaskConical, BookOpen];
 function Avatar({ p }: { p: Person }) {
@@ -91,16 +80,15 @@ function download(name: string, text: string) {
   setTimeout(() => URL.revokeObjectURL(url), 3000);
 }
 function App({ initial = "" }: { initial?: string }) {
-  const [welcome, setWelcome] = useState(!LOCAL);
+  const [welcome, setWelcome] = useState(true);
   React.useEffect(() => {
     if (initial) void scan();
   }, []);
 
   const [publish, setPublish] = useState(false),
-    [space, setSpace] = useState(""),
-    [reset, setReset] = useState(false);
-  const [tickets, setTickets] = useState<Ticket[]>(sample),
-    [plans, setPlans] = useState<Plans>(restore);
+    [space, setSpace] = useState("");
+  const [tickets, setTickets] = useState<Ticket[]>([]),
+    [plans, setPlans] = useState<Plans>({});
   const [project, setProject] = useState(""),
     [query, setQuery] = useState(initial),
     [filter, setFilter] = useState(""),
@@ -156,14 +144,6 @@ function App({ initial = "" }: { initial?: string }) {
     setDraft(undefined);
     setMsg("");
     window.scrollTo(0, 0);
-  }
-  function loadDemo() {
-    setWelcome(false);
-    setTickets(sample);
-    setPlans(restore());
-    setProject("");
-    setFocus("");
-    go(0);
   }
   async function scan() {
     setBusy(true);
@@ -236,11 +216,9 @@ function App({ initial = "" }: { initial?: string }) {
     setBusy(true);
     try {
       const next = { ...plans, [a.id]: p };
-      if (project)
-        await (
-          await import("@forge/bridge")
-        ).invoke("save", { project, id: a.id, plan: p });
-      else localStorage.setItem(key, JSON.stringify(next));
+      await (
+        await import("@forge/bridge")
+      ).invoke("save", { project, id: a.id, plan: p });
       setPlans(next);
       setDraft(undefined);
       setFocus(a.lead?.id || "");
@@ -376,14 +354,6 @@ function App({ initial = "" }: { initial?: string }) {
                 {busy ? "Scanning Jira…" : "Scan Jira"}
                 <ArrowRight size={16} />
               </button>
-              <button
-                disabled={busy}
-                type="button"
-                className="btn"
-                onClick={loadDemo}
-              >
-                Explore sample data
-              </button>
             </div>
           </form>
           {msg && <p role="alert">{msg}</p>}
@@ -431,46 +401,27 @@ function App({ initial = "" }: { initial?: string }) {
       <main className="wrap">
         <div className="flex flex-wrap gap-3 items-center mb-6">
           <span className="eyebrow">
-            <span className="dot" />{" "}
-            {project ? "JIRA · " + project : "SAMPLE DATA · NORTHSTAR"}
+            <span className="dot" /> JIRA · {project}
           </span>
           <span className="muted">{tickets.length} completed tickets</span>
-          {!LOCAL && (
-            <form
-              className="flex gap-2 flex-wrap"
-              onSubmit={(e) => {
-                e.preventDefault();
-                scan();
-              }}
-            >
-              <input
-                aria-label="Project key"
-                value={query}
-                placeholder="Project key"
-                onChange={(e) => setQuery(e.target.value)}
-              />
-              <button className="btn" disabled={busy}>
-                <RefreshCw size={15} />
-                {busy ? "Loading…" : "Scan Jira"}
-              </button>
-              {project && (
-                <button type="button" className="btn" onClick={loadDemo}>
-                  Demo
-                </button>
-              )}
-            </form>
-          )}
-          {!project && (
-            <button
-              className="ml-auto flex items-center gap-1 muted"
-              onClick={() => {
-                setReset(true);
-              }}
-            >
-              <RotateCcw size={14} />
-              Reset demo
+          <form
+            className="flex gap-2 flex-wrap"
+            onSubmit={(e) => {
+              e.preventDefault();
+              scan();
+            }}
+          >
+            <input
+              aria-label="Project key"
+              value={query}
+              placeholder="Project key"
+              onChange={(e) => setQuery(e.target.value)}
+            />
+            <button className="btn" disabled={busy}>
+              <RefreshCw size={15} />
+              {busy ? "Loading…" : "Scan Jira"}
             </button>
-          )}
+          </form>
         </div>
         {msg && (
           <div role="status" className="panel p-4 mb-4">
@@ -524,22 +475,6 @@ function App({ initial = "" }: { initial?: string }) {
                       ))}
                   </select>
                 </label>
-                {!project && a.area === "Payment recovery" && (
-                  <button
-                    className="btn mt-4"
-                    onClick={() =>
-                      setDraft({
-                        ...draft,
-                        answers: example,
-                        approved: false,
-                        verified: false,
-                        proof: "",
-                      })
-                    }
-                  >
-                    Use sample interview
-                  </button>
-                )}
                 {questions.map((q, i) => (
                   <label key={q}>
                     {i + 1}. {q}
@@ -812,13 +747,9 @@ function App({ initial = "" }: { initial?: string }) {
                     <h3 className="flex items-center gap-2">
                       <Sparkles size={17} /> Rovo interview prompt
                     </h3>
-                    <p>
-                      {project
-                        ? "Open RelayMind Coach in Rovo and use this prompt."
-                        : "Offline preview. Rovo requires an installed Forge app."}
-                    </p>
-                    Interview me about {a.area} in {project || "OPS"}. Use
-                    ticket evidence and design a drill for the backup.
+                    <p>Open RelayMind Coach in Rovo and use this prompt.</p>
+                    Interview me about {a.area} in {project}. Use ticket
+                    evidence and design a drill for the backup.
                   </aside>
                 </section>
               </div>
@@ -1107,36 +1038,10 @@ function App({ initial = "" }: { initial?: string }) {
           </>
         )}
         <footer>
-          RelayMind ·{" "}
-          {project
-            ? "Private to this Jira account"
-            : "Fictional workspace · Stored in this browser"}{" "}
-          · Assignment patterns are signals, not performance ratings.
+          RelayMind · Private to this Jira account · Assignment patterns are
+          signals, not performance ratings.
         </footer>
       </main>
-      {reset && (
-        <div className="overlay">
-          <div role="dialog" className="panel p-6">
-            <h2>Clear local sample handovers?</h2>
-            <p>All sample notes in this browser will be removed.</p>
-            <div className="flex gap-3 mt-5">
-              <button className="btn" onClick={() => setReset(false)}>
-                Cancel
-              </button>
-              <button
-                className="primary"
-                onClick={() => {
-                  localStorage.removeItem(key);
-                  setReset(false);
-                  loadDemo();
-                }}
-              >
-                Clear sample data
-              </button>
-            </div>
-          </div>
-        </div>
-      )}
       {info && (
         <div className="overlay" onClick={() => setInfo(false)}>
           <div
@@ -1166,10 +1071,6 @@ function App({ initial = "" }: { initial?: string }) {
               This is a heuristic, not a probability. Small samples are
               uncertain. Ties use account ID. No assignee means unknown. A
               reviewer records the drill manually.
-            </p>
-            <p>
-              Try Payment recovery → Start handover → Use sample interview.
-              Review the guide and record a fictional exercise.
             </p>
           </div>
         </div>
@@ -1268,10 +1169,6 @@ function TicketPanel({ issue }: { issue: string }) {
 }
 const root = createRoot(document.getElementById("root")!);
 async function boot() {
-  if (LOCAL) {
-    root.render(<App />);
-    return;
-  }
   root.render(
     <p role="status" className="p-5">
       Connecting to Jira…

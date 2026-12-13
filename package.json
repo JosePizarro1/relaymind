@@ -6,7 +6,8 @@
     "build": "node scripts/build.mjs",
     "test": "node --import tsx --test tests/*.test.ts",
     "check": "tsc --noEmit",
-    "verify": "npm run check && npm test && npm run build && node scripts/schema.mjs"
+    "verify": "npm run check && npm test && npm run build && node scripts/schema.mjs",
+    "jira": "node scripts/jira.mjs"
   },
   "dependencies": {
     "@forge/api": "^8.6.0",

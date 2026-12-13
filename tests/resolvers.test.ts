@@ -1,7 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { build } from "esbuild";
-import { example } from "../ui/sample";
+import { example } from "./fixtures";
 
 async function sandbox(paged = false) {
   const { outputFiles } = await build({

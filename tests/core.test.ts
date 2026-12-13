@@ -10,7 +10,7 @@ import {
   validDraft,
   documentText,
 } from "../src/model";
-import { sample, example } from "../ui/sample";
+import { sample, example } from "./fixtures";
 const areas = group(sample),
   a = areas[0];
 const plan = {
