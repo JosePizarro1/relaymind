@@ -52,6 +52,38 @@ function storageKey(account: string | undefined, project: string, id: string) {
       .digest("hex")
   );
 }
+resolver.define("ticket", async ({ payload, context }) => {
+  const issue = payload.issue;
+  if (
+    typeof issue !== "string" ||
+    !/^[A-Z][A-Z0-9_]{1,29}-[1-9][0-9]*$/.test(issue)
+  )
+    throw Error("Invalid issue key");
+  const response = await api
+    .asUser()
+    .requestJira(
+      route`/rest/api/3/issue/${issue}?fields=project,components,issuetype`,
+    );
+  if (!response.ok) throw Error("Cannot read this Jira ticket.");
+  const { fields } = await response.json();
+  const project = projectKey(fields.project.key);
+  const area = fields.components?.[0]?.name || fields.issuetype.name;
+  const found = group(await load(project)).find((a) => a.area === area);
+  if (!found) return { area, assigned: 0, score: null, lead: null, keys: [] };
+  const plan = await kvs.get<Plan>(
+    storageKey(context.accountId, project, found.id),
+  );
+  return {
+    area,
+    assigned: found.assigned,
+    score: risk(found, plan),
+    lead: found.lead?.name || null,
+    keys: found.items
+      .filter((t) => t.key !== issue)
+      .slice(0, 3)
+      .map((t) => t.key),
+  };
+});
 resolver.define("scan", async ({ payload, context }) => {
   const tickets = await load(payload.project);
   const plans: Record<string, Plan> = {};

@@ -707,7 +707,7 @@ function App({ initial = "" }: { initial?: string }) {
                   <h3 className="mt-6">Source tickets</h3>
                   {a.items.map((t) => (
                     <div className="line" key={t.key}>
-                      <b>{t.key}</b>
+                      {project ? <IssueLink issue={t.key} /> : <b>{t.key}</b>}
                       {t.summary}
                     </div>
                   ))}
@@ -1177,6 +1177,95 @@ function App({ initial = "" }: { initial?: string }) {
     </>
   );
 }
+function IssueLink({ issue }: { issue: string }) {
+  const [failed, setFailed] = useState(false);
+  return (
+    <button
+      className="text-indigo-700 font-semibold underline"
+      onClick={async () => {
+        try {
+          const { router } = await import("@forge/bridge");
+          await router.open("/browse/" + encodeURIComponent(issue));
+          setFailed(false);
+        } catch {
+          setFailed(true);
+        }
+      }}
+    >
+      {issue}
+      {failed ? " · Open failed, retry" : " ↗"}
+    </button>
+  );
+}
+type Summary = {
+  area: string;
+  assigned: number;
+  score: number | null;
+  lead: string | null;
+  keys: string[];
+};
+function TicketPanel({ issue }: { issue: string }) {
+  const [data, setData] = useState<Summary>();
+  const [error, setError] = useState(false);
+  async function refresh() {
+    setError(false);
+    setData(undefined);
+    try {
+      const { invoke } = await import("@forge/bridge");
+      const result = await invoke<Summary>("ticket", { issue });
+      setData("body" in result ? result.body : result);
+    } catch {
+      setError(true);
+    }
+  }
+  React.useEffect(() => {
+    void refresh();
+  }, [issue]);
+  if (error)
+    return (
+      <div className="p-4" role="alert">
+        Check your Jira permissions.{" "}
+        <button className="btn" onClick={() => void refresh()}>
+          Retry
+        </button>
+      </div>
+    );
+  if (!data)
+    return (
+      <p role="status" className="p-4">
+        Checking related work…
+      </p>
+    );
+  return (
+    <section className="panel p-4">
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <h2>{data.area}</h2>
+        {data.score !== null && (
+          <span className={"pill " + level(data.score)}>
+            {level(data.score)} {data.score}
+          </span>
+        )}
+      </div>
+      <p>
+        {data.assigned
+          ? data.lead +
+            " has the most assignments across " +
+            data.assigned +
+            " assigned, completed tickets. Confirm coverage with the team."
+          : "Not enough assigned, completed work to estimate coverage."}
+      </p>
+      {data.keys.length > 0 && (
+        <div className="mt-3 flex flex-wrap gap-3">
+          Related work{" "}
+          {data.keys.map((k) => (
+            <IssueLink key={k} issue={k} />
+          ))}
+        </div>
+      )}
+      <p>Open RelayMind in this project to simulate an absence.</p>
+    </section>
+  );
+}
 const root = createRoot(document.getElementById("root")!);
 async function boot() {
   if (LOCAL) {
@@ -1191,7 +1280,13 @@ async function boot() {
   try {
     const { view } = await import("@forge/bridge");
     const context = await view.getContext();
-    root.render(<App initial={context.extension.project?.key} />);
+    root.render(
+      context.moduleKey === "relaymind-ticket" ? (
+        <TicketPanel issue={context.extension.issue.key} />
+      ) : (
+        <App initial={context.extension.project?.key} />
+      ),
+    );
   } catch {
     root.render(
       <div role="alert" className="p-5">

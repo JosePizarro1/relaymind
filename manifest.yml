@@ -2,12 +2,21 @@ modules:
   jira:globalPage:
     - key: relaymind-home
       title: RelayMind
+      icon: resource:app;orbit.svg
       resource: app
       resolver:
         function: backend
   jira:projectPage:
     - key: relaymind-project
       title: RelayMind
+      icon: resource:app;orbit.svg
+      resource: app
+      resolver:
+        function: backend
+  jira:issuePanel:
+    - key: relaymind-ticket
+      title: RelayMind
+      icon: resource:app;orbit.svg
       resource: app
       resolver:
         function: backend
