@@ -229,11 +229,53 @@ export async function dependencies(value: unknown, cloudId?: string) {
   const count = rows.filter((r) => matches.has(r.id)).length;
   if (count === rows.length && !generic && !errors.size)
     return result("Teamwork Graph", "");
+  // Reading an endpoint does not confirm its edge. Enrich one unresolved
+  // pair with its status, keeping Jira as the source of that dependency.
+  let endpoints = "";
+  const missing = targets.find((t) => !matches.has(t));
+  if (missing && (!errors.size || errors.has("query unavailable"))) {
+    const check = async (numeric: string) => {
+      try {
+        const response = await api
+          .asUser()
+          .requestTeamworkGraph(
+            "query RelayMind_item($workItemAri: ID!) { jiraWorkItem(id: $workItemAri) { id status { name } } }",
+            { workItemAri: prefix + numeric },
+            "RelayMind_item",
+          );
+        if (!response.ok) return;
+        const data = await response.json();
+        const item = data.data?.jiraWorkItem;
+        if (!item) return data.errors?.length ? undefined : null;
+        if (item.id === prefix + numeric || String(item.id) === numeric)
+          return {
+            status:
+              typeof item.status?.name === "string"
+                ? item.status.name.slice(0, 80)
+                : "",
+          };
+      } catch {
+        return;
+      }
+    };
+    const [root, neighbor] = await Promise.all([
+      check(String(id)),
+      check(missing),
+    ]);
+    const describe = (item: typeof root) =>
+      item ? "visible" : item === null ? "not returned" : "unavailable";
+    endpoints =
+      "case " + describe(root) + ", linked case " + describe(neighbor);
+    if (neighbor?.status)
+      rows.slice(0, 8).forEach((r, i) => {
+        if (r.id === missing) items[i] += " · Graph status: " + neighbor.status;
+      });
+  }
   const coverage =
     count + "/" + rows.length + " links matched · direction from Jira";
   return result(
     count ? "Teamwork Graph + Jira" : "Jira",
-    [count || !errors.size ? coverage : "", ...errors]
+    [count || !errors.size ? coverage : "", endpoints, ...errors]
       .filter(Boolean)
       .join(" · "),
   );

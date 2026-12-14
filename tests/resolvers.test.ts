@@ -46,16 +46,26 @@ async function sandbox(
             ? { ok: false, status: 403 }
             : {
                 ok: true,
-                json: async () => ({
-                  data: {
-                    jiraWorkItemHierarchy: {
-                      edges: (graph
-                        ? graph(_q, args.workItemAri)
-                        : [args.workItemAri.replace(/123$/, "777")]
-                      ).map((id) => ({ node: { id } })),
-                    },
-                  },
-                }),
+                json: async () =>
+                  _q.includes("query RelayMind_item(")
+                    ? {
+                        data: {
+                          jiraWorkItem: {
+                            id: args.workItemAri,
+                            status: { name: "Done" },
+                          },
+                        },
+                      }
+                    : {
+                        data: {
+                          jiraWorkItemHierarchy: {
+                            edges: (graph
+                              ? graph(_q, args.workItemAri)
+                              : [args.workItemAri.replace(/123$/, "777")]
+                            ).map((id) => ({ node: { id } })),
+                          },
+                        },
+                      },
               },
         requestJira: async (url: string, opts?: any) => {
           if (url.includes("issueLinkType"))
@@ -493,7 +503,7 @@ test("partial Graph data keeps every visible Jira direction and ignores foreign 
   const r = await run("dependencies", { issue: "OPS-2" });
   assert.deepEqual(r.items, [
     "Blocked by OPS-7 · Earlier",
-    "Blocks OPS-8 · Next",
+    "Blocks OPS-8 · Next · Graph status: Done",
   ]);
   assert.match(r.reason, /1\/2 links matched/);
 });
@@ -517,5 +527,7 @@ test("empty Graph never suppresses a Jira dependency", async () => {
   const r = await run("dependencies", { issue: "OPS-2" });
   assert.equal(r.source, "Jira");
   assert.match(r.reason, /0\/1 links matched/);
+  assert.match(r.reason, /case visible, linked case visible/);
+  assert.match(r.items[0], /Graph status: Done/);
   assert.equal(r.items.length, 1);
 });
