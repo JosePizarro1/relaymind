@@ -3,7 +3,13 @@ import assert from "node:assert/strict";
 import { build } from "esbuild";
 import { example } from "./fixtures";
 
-async function sandbox(paged = false, training = false, graphDown = false) {
+async function sandbox(
+  paged = false,
+  training = false,
+  graphDown = false,
+  graph?: (q: string, ari: string) => string[],
+  extra: any[] = [],
+) {
   const { outputFiles } = await build({
     entryPoints: ["src/index.ts"],
     write: false,
@@ -43,7 +49,10 @@ async function sandbox(paged = false, training = false, graphDown = false) {
                 json: async () => ({
                   data: {
                     jiraWorkItemHierarchy: {
-                      edges: [{ node: { summary: args.workItemAri } }],
+                      edges: (graph
+                        ? graph(_q, args.workItemAri)
+                        : [args.workItemAri.replace(/123$/, "777")]
+                      ).map((id) => ({ node: { id } })),
                     },
                   },
                 }),
@@ -101,10 +110,12 @@ async function sandbox(paged = false, training = false, graphDown = false) {
                         {
                           type: { name: "Blocks" },
                           inwardIssue: {
+                            id: "777",
                             key: "OPS-7",
                             fields: { summary: "Earlier" },
                           },
                         },
+                        ...extra,
                       ],
                       components: [{ name: "Orders" }],
                     },
@@ -330,7 +341,7 @@ test("case excerpts are bounded and respect Jira and Confluence access", async (
     { title: "Guide", id: "42" },
   ]);
   assert.deepEqual((await run("dependencies", { issue: "OPS-2" })).items, [
-    "ari:cloud:jira:site:issue/123",
+    "Blocked by OPS-7 · Earlier",
   ]);
   deny();
   await assert.rejects(readCase({ issueKey: "OPS-2" }));
@@ -397,7 +408,7 @@ test("Graph responds directly with a site-scoped Jira issue ARI", async () => {
   const { run } = await sandbox();
   const r = await run("dependencies", { issue: "OPS-2" });
   assert.equal(r.source, "Teamwork Graph");
-  assert.match(r.items[0], /^ari:cloud:jira:[^:]+:issue\/[0-9]+$/);
+  assert.equal(r.items[0], "Blocked by OPS-7 · Earlier");
 });
 
 test("Confluence draft checks user, exact review and source, excludes interview notes and deduplicates", async () => {
@@ -463,4 +474,48 @@ test("project blocker lookup is bounded to a valid issue project and handles den
     (await run("recentBlocker", { issue: "OPS-9" })).message,
     /Cannot search/,
   );
+});
+
+test("partial Graph data keeps every visible Jira direction and ignores foreign IDs", async () => {
+  const { run } = await sandbox(
+    false,
+    false,
+    false,
+    () => ["777", "ari:cloud:jira:foreign:issue/888", "999"],
+    [
+      {
+        type: { name: "Blocks" },
+        outwardIssue: { id: "888", key: "OPS-8", fields: { summary: "Next" } },
+      },
+      { type: { name: "Relates" }, outwardIssue: { id: "999", key: "OPS-9" } },
+    ],
+  );
+  const r = await run("dependencies", { issue: "OPS-2" });
+  assert.deepEqual(r.items, [
+    "Blocked by OPS-7 · Earlier",
+    "Blocks OPS-8 · Next",
+  ]);
+  assert.match(r.reason, /1\/2 links matched/);
+});
+test("generic and reverse Graph edges need a Jira blocking link", async () => {
+  for (const reverse of [false, true]) {
+    const calls: string[] = [];
+    const { run } = await sandbox(false, false, false, (q, ari) => {
+      calls.push(ari);
+      if (reverse) return ari.endsWith("/777") ? ["123"] : [];
+      return q.includes("[LINKED]") ? ["777", "999"] : [];
+    });
+    const r = await run("dependencies", { issue: "OPS-2" });
+    assert.equal(calls[0], "ari:cloud:jira:site:issue/123");
+    assert.equal(calls.length, reverse ? 3 : 2);
+    assert.equal(r.source, "Teamwork Graph + Jira");
+    assert.deepEqual(r.items, ["Blocked by OPS-7 · Earlier"]);
+  }
+});
+test("empty Graph never suppresses a Jira dependency", async () => {
+  const { run } = await sandbox(false, false, false, () => []);
+  const r = await run("dependencies", { issue: "OPS-2" });
+  assert.equal(r.source, "Jira");
+  assert.match(r.reason, /0\/1 links matched/);
+  assert.equal(r.items.length, 1);
 });

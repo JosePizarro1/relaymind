@@ -108,129 +108,133 @@ export async function dependencies(value: unknown, cloudId?: string) {
   if (!jira.ok) throw Error("Issue unavailable");
   const { id, fields } = await jira.json();
   if (!/^\d+$/.test(id)) throw Error("Invalid issue identifier");
-  const fallback = (reason: string) => {
-    const items: string[] = [];
-    for (const link of fields?.issuelinks ?? []) {
-      if (!blocking(link)) continue;
-      const other = link.outwardIssue || link.inwardIssue;
-      if (other?.key)
-        items.push(
-          (link.outwardIssue ? "Blocks " : "Blocked by ") +
-            other.key +
-            " · " +
-            (other.fields?.summary || ""),
-        );
-    }
-    return {
-      source: "Jira",
-      reason,
-      items: items.slice(0, 8),
-      available: Array.isArray(fields?.issuelinks),
-    };
-  };
-  if (!cloudId) return fallback("site context missing");
-  try {
-    const ari = "ari:cloud:jira:" + cloudId + ":issue/" + id;
-    // Some preview schemas expose different work-item display fields.
-    for (const field of ["summary", "title", "id"]) {
+  const available = Array.isArray(fields?.issuelinks);
+  const visible = new Map<string, { id: string; label: string }>();
+  for (const link of fields?.issuelinks ?? []) {
+    if (!blocking(link)) continue;
+    const other = link.outwardIssue || link.inwardIssue;
+    if (!other?.key) continue;
+    const label = (link.outwardIssue ? "Blocks " : "Blocked by ") + other.key;
+    visible.set(label, {
+      id: String(other.id ?? ""),
+      label: label + " · " + (other.fields?.summary || ""),
+    });
+  }
+  const rows = [...visible.values()];
+  const items = rows.slice(0, 8).map((r) => r.label);
+  const limit = rows.length > 8 ? "showing 8 of " + rows.length : "";
+  const result = (source: string, reason: string) => ({
+    source,
+    reason: [reason, limit].filter(Boolean).join(" · "),
+    available,
+    items,
+  });
+  if (!available || !cloudId)
+    return result(
+      "Jira",
+      available ? "site context missing" : "link data unavailable",
+    );
+  const prefix = "ari:cloud:jira:" + cloudId + ":issue/";
+  const ari = prefix + id;
+  // Graph identifies related issues. Jira supplies the current link type and direction.
+  const matches = new Set<string>();
+  const errors = new Set<string>();
+  async function lookup(root: string, kinds: string) {
+    const ids = new Set<string>();
+    try {
       const query =
-        "query RelayMind_dependencies($workItemAri: ID!) { jiraWorkItemHierarchy(id: $workItemAri, kinds: [BLOCKS, BLOCKED_BY]) { edges { node { ... on JiraWorkItem { " +
-        (field === "id" ? "id" : "id " + field) +
-        " } } } } }";
+        "query RelayMind_dependencies($workItemAri: ID!) { jiraWorkItemHierarchy(id: $workItemAri, kinds: [" +
+        kinds +
+        "]) { edges { node { ... on JiraWorkItem { id } } } } }";
       const response = await api
         .asUser()
         .requestTeamworkGraph(
           query,
-          { workItemAri: ari },
+          { workItemAri: root },
           "RelayMind_dependencies",
         );
-      if (!response.ok) return fallback("HTTP " + response.status);
-      const result = await response.json();
-      const edges = result.data?.jiraWorkItemHierarchy?.edges;
-      if (result.errors?.length || !Array.isArray(edges)) {
-        const error = result.errors?.[0];
+      if (!response.ok) {
+        errors.add("HTTP " + response.status);
+        return ids;
+      }
+      const data = await response.json();
+      const edges = data.data?.jiraWorkItemHierarchy?.edges;
+      if (data.errors?.length || !Array.isArray(edges)) {
+        const error = data.errors?.[0];
         const msg = String(error?.message || "");
-        if (
-          field !== "id" &&
-          /unknown field|fieldundefined|cannot query field|not defined|undefined field/i.test(
-            msg,
-          )
-        )
-          continue;
         const code = error?.extensions?.code || error?.extensions?.errorType;
-        const reason = /scope|permission|forbidden|unauthori/i.test(msg)
-          ? "check Graph permissions"
-          : /\bari\b|identifier/i.test(msg)
-            ? "work item identifier"
-            : /not enabled|not available/i.test(msg)
-              ? "feature unavailable"
-              : /field|validation|argument/i.test(msg)
-                ? "schema mismatch"
-                : typeof code === "string" && /^[a-zA-Z_]{3,45}$/.test(code)
-                  ? code
-                  : "query unavailable";
-        const scopes = Array.from(
-          new Set(msg.match(/read:[a-z0-9:-]{3,65}/g) || []),
-        ).slice(0, 4);
-        const hint = /organi[sz]ation|orgId/i.test(msg)
-          ? "organization context"
-          : /not allowed|allowlist|whitelist|not enrolled/i.test(msg)
-            ? "app availability"
-            : /user lacks|user does not have/i.test(msg)
-              ? "viewer access"
-              : /not enabled|disabled/i.test(msg)
-                ? "disabled"
-                : /product access/i.test(msg)
-                  ? "product access"
-                  : "";
-        return fallback(
-          [
-            reason,
-            hint,
-            ...scopes,
-            typeof code === "string" &&
-            /^[a-zA-Z_]{3,45}$/.test(code) &&
-            code !== reason
-              ? code
-              : "",
-          ]
-            .filter(Boolean)
-            .join(" · "),
+        errors.add(
+          /scope|permission|forbidden|unauthori/i.test(msg)
+            ? "check Graph permissions"
+            : /field|validation|argument/i.test(msg)
+              ? "schema mismatch"
+              : typeof code === "string" && /^[a-zA-Z_]{3,45}$/.test(code)
+                ? code
+                : "query unavailable",
         );
       }
-      const items = edges
-        .flatMap((e) => {
-          const node = e.node;
-          if (!node?.[field]) return [];
-          const numeric = String(node.id || "")
-            .split("/")
-            .pop();
-          const link =
-            numeric &&
-            fields?.issuelinks?.find(
-              (l: any) =>
-                blocking(l) &&
-                String((l.outwardIssue || l.inwardIssue)?.id) === numeric,
-            );
-          const linked = link && (link.outwardIssue || link.inwardIssue);
-          if (linked?.key)
-            return [
-              (link.outwardIssue ? "Blocks " : "Blocked by ") +
-                linked.key +
-                " · " +
-                (linked.fields?.summary || node[field]),
-            ];
-          return [
-            field === "id" ? "Jira issue " + numeric : String(node[field]),
-          ];
-        })
-        .slice(0, 8);
-      if (!items.length && (edges.length || fallback("").items.length))
-        return fallback("incomplete results");
-      return { source: "Teamwork Graph", reason: "", available: true, items };
+      if (Array.isArray(edges))
+        for (const edge of edges) {
+          const raw = String(edge?.node?.id ?? "");
+          const numeric = raw.startsWith(prefix)
+            ? raw.slice(prefix.length)
+            : raw;
+          if (/^[1-9]\d*$/.test(numeric)) ids.add(numeric);
+        }
+    } catch {
+      errors.add("request unavailable");
     }
-    return fallback("schema mismatch");
-  } catch {
-    return fallback("request unavailable");
+    return ids;
   }
+  const direct = await lookup(ari, "BLOCKS, BLOCKED_BY");
+  const targets = [
+    ...new Set(rows.map((r) => r.id).filter((v) => /^[1-9]\d*$/.test(v))),
+  ];
+  for (const target of targets) if (direct.has(target)) matches.add(target);
+  if (!rows.length) {
+    if (errors.size || direct.size)
+      return result(
+        "Jira",
+        [...errors].join(", ") || "unmatched Graph results",
+      );
+    return result("Teamwork Graph", "");
+  }
+  // Check generic edges only against Jira-confirmed blockers, never infer direction from LINKED.
+  let generic = 0;
+  if (!errors.size && matches.size < targets.length) {
+    const linked = await lookup(ari, "LINKED");
+    for (const target of targets)
+      if (!matches.has(target) && linked.has(target)) {
+        matches.add(target);
+        generic++;
+      }
+  }
+  // Limit reverse checks to two visible neighbors, including when only one side is indexed.
+  if (!errors.size)
+    await Promise.all(
+      targets
+        .filter((t) => !matches.has(t))
+        .slice(0, 2)
+        .map(async (target) => {
+          const reverse = await lookup(
+            prefix + target,
+            "BLOCKS, BLOCKED_BY, LINKED",
+          );
+          if (reverse.has(String(id))) {
+            matches.add(target);
+            generic++;
+          }
+        }),
+    );
+  const count = rows.filter((r) => matches.has(r.id)).length;
+  if (count === rows.length && !generic && !errors.size)
+    return result("Teamwork Graph", "");
+  const coverage =
+    count + "/" + rows.length + " links matched · direction from Jira";
+  return result(
+    count ? "Teamwork Graph + Jira" : "Jira",
+    [count || !errors.size ? coverage : "", ...errors]
+      .filter(Boolean)
+      .join(" · "),
+  );
 }
