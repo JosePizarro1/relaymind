@@ -85,7 +85,20 @@ resolver.define("projects", async () => {
     name: p.name,
   }));
 });
-resolver.define("guides", ({ payload }) => guides({ term: payload.term }));
+resolver.define("guides", async ({ payload }) => {
+  try {
+    return { items: await guides({ term: payload.term }), error: "" };
+  } catch (e) {
+    const status = String(e).match(/HTTP (\d{3})/)?.[1];
+    return {
+      items: [],
+      error:
+        "Confluence search unavailable" +
+        (status ? " (HTTP " + status + ")" : "") +
+        ". Check installation and page access.",
+    };
+  }
+});
 resolver.define("dependencies", ({ payload, context }) =>
   dependencies(payload.issue, context.cloudId),
 );

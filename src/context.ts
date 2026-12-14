@@ -46,7 +46,9 @@ export async function guides(payload: { term: string }) {
     .requestConfluence(route`/wiki/rest/api/search?cql=${cql}&limit=5`);
   if (!response.ok)
     throw Error(
-      "Confluence search unavailable. Check access and installation.",
+      "Confluence search returned HTTP " +
+        response.status +
+        ". Check page access and installation.",
     );
   const data = await response.json();
   return data.results
@@ -58,28 +60,65 @@ export async function guides(payload: { term: string }) {
 }
 export async function dependencies(value: unknown, cloudId?: string) {
   const key = issueKey(value);
-  if (!cloudId) throw Error("Site unavailable");
   const jira = await api
     .asUser()
-    .requestJira(route`/rest/api/3/issue/${key}?fields=project`);
+    .requestJira(route`/rest/api/3/issue/${key}?fields=project,issuelinks`);
   if (!jira.ok) throw Error("Issue unavailable");
-  const { id } = await jira.json();
-  if (!/^\d+$/.test(id)) throw Error("Missing issue identifier");
-  const query =
-    "query RelayMind_dependencies($workItemAri: ID!) { jiraWorkItemHierarchy(id: $workItemAri, kinds: [BLOCKS, BLOCKED_BY]) { edges { node { ... on JiraWorkItem { id title } } } } }";
-  const response = await api
-    .asUser()
-    .requestTeamworkGraph(
-      query,
-      { workItemAri: "ari:cloud:jira/" + cloudId + "/issue/" + id },
-      "RelayMind_dependencies",
-    );
-  if (!response.ok) throw Error("Graph unavailable");
-  const result = await response.json();
-  const edges = result.data?.jiraWorkItemHierarchy?.edges;
-  if (result.errors?.length || !Array.isArray(edges))
-    throw Error("Graph query unavailable");
-  return edges
-    .flatMap((e) => (e.node?.title ? [String(e.node.title)] : []))
-    .slice(0, 8);
+  const { id, fields } = await jira.json();
+  if (!/^\d+$/.test(id)) throw Error("Invalid issue identifier");
+  const fallback = (reason: string) => {
+    const items: string[] = [];
+    for (const link of fields?.issuelinks ?? []) {
+      if (
+        !/^(blocks|bloquea|bloqueos)$/i.test(link.type?.name ?? "") &&
+        !/^(blocks|bloquea)$/i.test(link.type?.outward ?? "")
+      )
+        continue;
+      const other = link.outwardIssue || link.inwardIssue;
+      if (other?.key)
+        items.push(
+          (link.outwardIssue ? "Blocks " : "Blocked by ") +
+            other.key +
+            " · " +
+            (other.fields?.summary || ""),
+        );
+    }
+    return {
+      source: "Jira",
+      reason,
+      items: items.slice(0, 8),
+      available: Array.isArray(fields?.issuelinks),
+    };
+  };
+  if (!cloudId) return fallback("site context missing");
+  try {
+    const query =
+      "query RelayMind_dependencies($workItemAri: ID!) { jiraWorkItemHierarchy(id: $workItemAri, kinds: [BLOCKS, BLOCKED_BY]) { edges { node { ... on JiraWorkItem { id summary } } } } }";
+    const response = await api
+      .asUser()
+      .requestTeamworkGraph(
+        query,
+        { workItemAri: "ari:cloud:jira/" + cloudId + "/issue/" + id },
+        "RelayMind_dependencies",
+      );
+    if (!response.ok) return fallback("HTTP " + response.status);
+    const result = await response.json();
+    const edges = result.data?.jiraWorkItemHierarchy?.edges;
+    if (result.errors?.length || !Array.isArray(edges)) {
+      const code = result.errors?.[0]?.extensions?.code;
+      return fallback(
+        typeof code === "string" && /^[A-Z_]{3,45}$/.test(code)
+          ? code
+          : "query unavailable",
+      );
+    }
+    const items = edges
+      .flatMap((e) => (e.node?.summary ? [String(e.node.summary)] : []))
+      .slice(0, 8);
+    if (!items.length && (edges.length || fallback("").items.length))
+      return fallback("incomplete results");
+    return { source: "Teamwork Graph", reason: "", available: true, items };
+  } catch {
+    return fallback("request unavailable");
+  }
 }

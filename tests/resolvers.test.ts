@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import { build } from "esbuild";
 import { example } from "./fixtures";
 
-async function sandbox(paged = false, training = false) {
+async function sandbox(paged = false, training = false, graphDown = false) {
   const { outputFiles } = await build({
     entryPoints: ["src/index.ts"],
     write: false,
@@ -35,16 +35,19 @@ async function sandbox(paged = false, training = false) {
     "@forge/api": {
       route: String.raw,
       asUser: () => ({
-        requestTeamworkGraph: async (_q: string, args: any) => ({
-          ok: true,
-          json: async () => ({
-            data: {
-              jiraWorkItemHierarchy: {
-                edges: [{ node: { title: args.workItemAri } }],
+        requestTeamworkGraph: async (_q: string, args: any) =>
+          graphDown
+            ? { ok: false, status: 403 }
+            : {
+                ok: true,
+                json: async () => ({
+                  data: {
+                    jiraWorkItemHierarchy: {
+                      edges: [{ node: { summary: args.workItemAri } }],
+                    },
+                  },
+                }),
               },
-            },
-          }),
-        }),
         requestJira: async (url: string, opts?: any) => {
           if (url.includes("/createmeta/"))
             return {
@@ -69,6 +72,15 @@ async function sandbox(paged = false, training = false) {
                       },
                       comment: { comments: [{ body: "Reviewed" }] },
                       project: { key: "OPS" },
+                      issuelinks: [
+                        {
+                          type: { name: "Blocks" },
+                          inwardIssue: {
+                            key: "OPS-7",
+                            fields: { summary: "Earlier" },
+                          },
+                        },
+                      ],
                       components: [{ name: "Orders" }],
                     },
                   }
@@ -263,15 +275,18 @@ test("case excerpts are bounded and respect Jira and Confluence access", async (
   assert.equal(item.description.length, 1600);
   assert.deepEqual(item.comments, ["Reviewed"]);
   await assert.rejects(readCase({ issueKey: "OPS-2?fields=*" }));
-  assert.deepEqual(await run("guides", { term: "Team orders" }), [
+  assert.deepEqual((await run("guides", { term: "Team orders" })).items, [
     { title: "Guide", id: "42" },
   ]);
-  assert.deepEqual(await run("dependencies", { issue: "OPS-2" }), [
+  assert.deepEqual((await run("dependencies", { issue: "OPS-2" })).items, [
     "ari:cloud:jira/site/issue/123",
   ]);
   deny();
   await assert.rejects(readCase({ issueKey: "OPS-2" }));
-  await assert.rejects(run("guides", { term: "Team orders" }));
+  assert.match(
+    (await run("guides", { term: "Team orders" })).error,
+    /unavailable/,
+  );
   await assert.rejects(run("dependencies", { issue: "OPS-2" }));
 });
 test("Rovo drafts are private, source-checked and separate from approved plans", async () => {
@@ -312,4 +327,14 @@ test("Rovo drafts are private, source-checked and separate from approved plans",
   deny();
   await assert.rejects(fetch());
   await assert.rejects(capture(input, user));
+});
+
+test("Jira fallback preserves direction and discloses missing Graph access", async () => {
+  const { run } = await sandbox(false, false, true);
+  assert.deepEqual(await run("dependencies", { issue: "OPS-2" }), {
+    available: true,
+    items: ["Blocked by OPS-7 · Earlier"],
+    source: "Jira",
+    reason: "HTTP 403",
+  });
 });

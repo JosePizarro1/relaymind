@@ -35,6 +35,8 @@ export function Tools({ issue, area }: { issue: string; area: string }) {
     [related, links] = useState<string[]>([]);
   async function run(kind: string) {
     setBusy(true);
+    links([]);
+    results([]);
     set("");
     try {
       if (kind === "coach") {
@@ -56,7 +58,14 @@ export function Tools({ issue, area }: { issue: string; area: string }) {
         );
       } else if (kind === "pages") {
         results([]);
-        const r = await call<typeof pages>("guides", { term });
+        const { items: r, error } = await call<{
+          items: typeof pages;
+          error: string;
+        }>("guides", { term });
+        if (error) {
+          set(error);
+          return;
+        }
         results(r);
         set(
           r.length
@@ -65,12 +74,24 @@ export function Tools({ issue, area }: { issue: string; area: string }) {
         );
       } else {
         links([]);
-        const r = await call<string[]>("dependencies", { issue });
-        links(r);
+        const { items, source, reason, available } = await call<{
+          items: string[];
+          source: string;
+          reason: string;
+          available: boolean;
+        }>("dependencies", { issue });
+        links(items);
         set(
-          r.length
-            ? "Blocking relationships for " + issue
-            : "No visible blocking relationships for " + issue,
+          source +
+            " · " +
+            issue +
+            " · " +
+            (!available
+              ? "Link data unavailable"
+              : items.length
+                ? "Blocking relationships"
+                : "No visible blocking relationships") +
+            (reason ? " (Teamwork Graph: " + reason + ")" : ""),
         );
       }
     } catch {
