@@ -92,32 +92,63 @@ export async function dependencies(value: unknown, cloudId?: string) {
   };
   if (!cloudId) return fallback("site context missing");
   try {
-    const query =
-      "query RelayMind_dependencies($workItemAri: ID!) { jiraWorkItemHierarchy(id: $workItemAri, kinds: [BLOCKS, BLOCKED_BY]) { edges { node { ... on JiraWorkItem { id summary } } } } }";
-    const response = await api
-      .asUser()
-      .requestTeamworkGraph(
-        query,
-        { workItemAri: "ari:cloud:jira/" + cloudId + "/issue/" + id },
-        "RelayMind_dependencies",
-      );
-    if (!response.ok) return fallback("HTTP " + response.status);
-    const result = await response.json();
-    const edges = result.data?.jiraWorkItemHierarchy?.edges;
-    if (result.errors?.length || !Array.isArray(edges)) {
-      const code = result.errors?.[0]?.extensions?.code;
-      return fallback(
-        typeof code === "string" && /^[A-Z_]{3,45}$/.test(code)
-          ? code
-          : "query unavailable",
-      );
+    const ari = "ari:cloud:jira/" + cloudId + "/issue/" + id;
+    // Some preview schemas expose different work-item display fields.
+    for (const field of ["summary", "title", "id"]) {
+      const query =
+        "query RelayMind_dependencies($workItemAri: ID!) { jiraWorkItemHierarchy(id: $workItemAri, kinds: [BLOCKS, BLOCKED_BY]) { edges { node { ... on JiraWorkItem { " +
+        field +
+        " } } } } }";
+      const response = await api
+        .asUser()
+        .requestTeamworkGraph(
+          query,
+          { workItemAri: ari },
+          "RelayMind_dependencies",
+        );
+      if (!response.ok) return fallback("HTTP " + response.status);
+      const result = await response.json();
+      const edges = result.data?.jiraWorkItemHierarchy?.edges;
+      if (result.errors?.length || !Array.isArray(edges)) {
+        const error = result.errors?.[0];
+        const msg = String(error?.message || "");
+        if (
+          field !== "id" &&
+          /unknown field|fieldundefined|cannot query field|not defined|undefined field/i.test(
+            msg,
+          )
+        )
+          continue;
+        const code = error?.extensions?.code || error?.extensions?.errorType;
+        const reason = /scope|permission|forbidden|unauthori/i.test(msg)
+          ? "check Graph permissions"
+          : /ari|identifier/i.test(msg)
+            ? "work item identifier"
+            : /not enabled|not available/i.test(msg)
+              ? "feature unavailable"
+              : /field|validation|argument/i.test(msg)
+                ? "schema mismatch"
+                : typeof code === "string" && /^[a-zA-Z_]{3,45}$/.test(code)
+                  ? code
+                  : "query unavailable";
+        return fallback(reason);
+      }
+      const items = edges
+        .flatMap((e) =>
+          e.node?.[field]
+            ? [
+                field === "id"
+                  ? "Jira issue " + String(e.node.id).split("/").pop()
+                  : String(e.node[field]),
+              ]
+            : [],
+        )
+        .slice(0, 8);
+      if (!items.length && (edges.length || fallback("").items.length))
+        return fallback("incomplete results");
+      return { source: "Teamwork Graph", reason: "", available: true, items };
     }
-    const items = edges
-      .flatMap((e) => (e.node?.summary ? [String(e.node.summary)] : []))
-      .slice(0, 8);
-    if (!items.length && (edges.length || fallback("").items.length))
-      return fallback("incomplete results");
-    return { source: "Teamwork Graph", reason: "", available: true, items };
+    return fallback("schema mismatch");
   } catch {
     return fallback("request unavailable");
   }

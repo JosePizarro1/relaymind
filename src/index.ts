@@ -43,7 +43,25 @@ export async function captureInterview(
   },
   context: { accountId?: string },
 ) {
-  if (!context?.accountId) throw Error("A signed-in user is required.");
+  // A Rovo invocation can lack the accountId that UI resolvers receive.
+  // Only Jira's authenticated response may supply the missing identity.
+  let viewer = context?.accountId;
+  if (!viewer) {
+    const me = await api.asUser().requestJira(route`/rest/api/3/myself`);
+    if (!me.ok)
+      throw Error(
+        "Jira could not verify the signed-in user (" + me.status + ").",
+      );
+    const current = await me.json();
+    if (
+      typeof current.accountId !== "string" ||
+      !current.accountId ||
+      current.active === false ||
+      current.accountType === "app"
+    )
+      throw Error("A signed-in user is required.");
+    viewer = current.accountId;
+  }
   const answers = [payload.trigger, payload.execution, payload.recovery];
   if (!validDraft({ answers }))
     throw Error("Provide three reviewed answers of 12–1400 characters each.");
@@ -59,7 +77,7 @@ export async function captureInterview(
     guide: guide.map((s) => s.trim()),
     savedAt: new Date().toISOString(),
   };
-  await kvs.set(interviewKey(context.accountId, project, area), record, {
+  await kvs.set(interviewKey(viewer, project, area), record, {
     ttl: { value: 30, unit: "DAYS" },
   });
   return { saved: true, project, area, issue: key, retentionDays: 30 };

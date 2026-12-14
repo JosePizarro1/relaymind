@@ -49,6 +49,12 @@ async function sandbox(paged = false, training = false, graphDown = false) {
                 }),
               },
         requestJira: async (url: string, opts?: any) => {
+          if (url === "/rest/api/3/myself")
+            return {
+              ok: !denied,
+              status: 403,
+              json: async () => ({ accountId: "jose-test", active: true }),
+            };
           if (url.includes("/createmeta/"))
             return {
               ok: true,
@@ -305,7 +311,9 @@ test("Rovo drafts are private, source-checked and separate from approved plans",
   };
   const user = { accountId: "jose-test" },
     fetch = (who?: string) => run("latestInterview", { area: "Orders" }, who);
-  await assert.rejects(capture(input, {}));
+  assert.equal((await capture(input, {})).saved, true);
+  assert.deepEqual((await fetch()).record.answers, example);
+  assert.equal((await fetch("victim")).record, null);
   await assert.rejects(capture({ ...input, recovery: "" }, user));
   await assert.rejects(capture({ ...input, trigger: "a".repeat(1401) }, user));
   await assert.rejects(capture({ ...input, procedure: "" }, user));
@@ -327,6 +335,7 @@ test("Rovo drafts are private, source-checked and separate from approved plans",
   deny();
   await assert.rejects(fetch());
   await assert.rejects(capture(input, user));
+  await assert.rejects(capture(input, {}), /403/);
 });
 
 test("Jira fallback preserves direction and discloses missing Graph access", async () => {

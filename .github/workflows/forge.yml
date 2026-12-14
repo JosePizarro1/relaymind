@@ -46,8 +46,12 @@ jobs:
           }
           quiet whoami --non-interactive
           grep -Fq 'ari:cloud:ecosystem::app/3232a78b-79a4-46dc-aca4-6c3aabd87312' manifest.yml
-          quiet lint --non-interactive
-          quiet deploy -e development --non-interactive
+          approval=()
+          if [[ "$(sha256sum manifest.yml | cut -d' ' -f1)" == "34f66d63dce8c9ce900b22b2613c7e60bb5e849cf724dde03bbe96a81a3caab2" ]]; then
+            approval=(--approve MAJOR_VERSION_RULE)
+          fi
+          quiet lint --non-interactive "${approval[@]}"
+          quiet deploy -e development --non-interactive "${approval[@]}"
           echo "Deployment verified in development"
           match_site() {
             node - "$log" <<'NODE'
@@ -66,11 +70,9 @@ jobs:
           quiet install list -e development --json --non-interactive
           match_site >/dev/null && grep -qi jira "$log" || { echo "::error::Unable to verify installation"; exit 1; }
           echo "Installation verified on the expected Jira development site"
-          if [[ "$(sha256sum manifest.yml | cut -d' ' -f1)" == "374167d0699f9f3bd4f3f1c6dcd0df4f8496bbd18820c0ccf703d88ca05689af" ]]; then
+          if [[ ${#approval[@]} -gt 0 ]]; then
             site=$(match_site)
-            if ! grep -qi confluence "$log"; then
-              quiet install -e development -s "$site" -p Confluence --confirm-scopes --non-interactive
-            fi
+            quiet install --upgrade -e development -s "$site" -p Jira --confirm-scopes --non-interactive
             quiet install list -e development --json --non-interactive
             match_site >/dev/null && grep -qi confluence "$log" || { echo "::error::Check optional connection"; exit 1; }
             echo "Confluence installation listed"
