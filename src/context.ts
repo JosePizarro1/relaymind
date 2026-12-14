@@ -144,7 +144,6 @@ function graphReader() {
     const partial =
       body?.errors?.length &&
       !body.data?.jiraWorkItemHierarchy?.edges?.length &&
-      !body.data?.jiraWorkItem &&
       ["Graph returned incomplete data", "timeout"].includes(
         graphProblem(body.errors),
       );
@@ -301,48 +300,11 @@ export async function dependencies(value: unknown, cloudId?: string) {
   const count = rows.filter((r) => matches.has(r.id)).length;
   if (count === rows.length && !generic && !errors.size)
     return result("Teamwork Graph", "");
-  // Reading an endpoint does not confirm its edge. Check one unresolved
-  // pair for visibility, keeping Jira as the source of that dependency.
-  let endpoints = "";
-  const missing = targets.find((t) => !matches.has(t));
-  if (missing && (!errors.size || errors.has("query unavailable"))) {
-    const check = async (numeric: string) => {
-      try {
-        const response = await read(
-          "RelayMind_item",
-          "query RelayMind_item($workItemAri: ID!) { jiraWorkItem(id: $workItemAri) { id } }",
-          prefix + numeric,
-        );
-        if (!response.ok) {
-          errors.add("HTTP " + response.status);
-          return;
-        }
-        const data = response.body;
-        if (data.errors?.length)
-          errors.add("Item lookup · " + graphProblem(data.errors));
-        const item = data.data?.jiraWorkItem;
-        if (!item) return data.errors?.length ? undefined : null;
-        if (item.id === prefix + numeric || String(item.id) === numeric)
-          return true;
-        errors.add("unexpected item identifier");
-      } catch {
-        return;
-      }
-    };
-    const [root, neighbor] = await Promise.all([
-      check(String(id)),
-      check(missing),
-    ]);
-    const describe = (item: typeof root) =>
-      item ? "visible" : item === null ? "not returned" : "unavailable";
-    endpoints =
-      "case " + describe(root) + ", linked case " + describe(neighbor);
-  }
   const coverage =
     count + "/" + rows.length + " links matched · direction from Jira";
   return result(
     count ? "Teamwork Graph + Jira" : "Jira",
-    [count || !errors.size ? coverage : "", endpoints, ...errors]
+    [count || !errors.size ? coverage : "", ...errors]
       .filter(Boolean)
       .join(" · "),
   );
