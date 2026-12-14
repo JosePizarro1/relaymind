@@ -101,7 +101,15 @@ export async function recentBlocker(value: unknown, cloudId?: string) {
   return { issue: hit.key, ...(await dependencies(hit.key, cloudId)) };
 }
 function graphProblem(errors: any[]) {
-  const messages = errors.map((e) => String(e?.message ?? "")).join(" ");
+  const messages = errors
+    .flatMap((e) => [
+      e?.message,
+      e?.extensions?.classification,
+      e?.extensions?.errorType,
+      e?.extensions?.code,
+    ])
+    .filter((v) => typeof v === "string")
+    .join(" ");
   if (/not permitted to query this organi[sz]ation/i.test(messages))
     return "organization access denied";
   if (/scope|permission|forbidden|unauthori|not permitted/i.test(messages))
@@ -110,7 +118,13 @@ function graphProblem(errors: any[]) {
   if (/timeout|timed out/i.test(messages)) return "timeout";
   if (/non.?null|graphstore|cypherquery/i.test(messages))
     return "Graph returned incomplete data";
-  if (/field|validation|argument/i.test(messages)) return "schema mismatch";
+  if (
+    /unknown field|fieldundefined|cannot query field|unknown argument|undefined field/i.test(
+      messages,
+    )
+  )
+    return "schema mismatch";
+  if (/validation/i.test(messages)) return "Graph validation failed";
   return "query unavailable";
 }
 
@@ -120,11 +134,24 @@ function graphReader() {
   return async (name: string, query: string, workItemAri: string) => {
     const send = () =>
       api.asUser().requestTeamworkGraph(query, { workItemAri }, name);
-    const response = await send();
-    if (!retried && [502, 503, 504].includes(response.status)) {
+    const request = async () => {
+      const response = await send();
+      const body = response.ok ? await response.json() : null;
+      return { ok: response.ok, status: response.status, body };
+    };
+    const response = await request();
+    const { body } = response;
+    const partial =
+      body?.errors?.length &&
+      !body.data?.jiraWorkItemHierarchy?.edges?.length &&
+      !body.data?.jiraWorkItem &&
+      ["Graph returned incomplete data", "timeout"].includes(
+        graphProblem(body.errors),
+      );
+    if (!retried && (partial || [502, 503, 504].includes(response.status))) {
       retried = true;
       await new Promise((resolve) => setTimeout(resolve, 250));
-      return send();
+      return request();
     }
     return response;
   };
@@ -207,7 +234,7 @@ export async function dependencies(value: unknown, cloudId?: string) {
         errors.add("HTTP " + response.status);
         return ids;
       }
-      const data = await response.json();
+      const data = response.body;
       const edges = data.data?.jiraWorkItemHierarchy?.edges;
       if (data.errors?.length || !Array.isArray(edges)) {
         errors.add(graphProblem(data.errors || []));
@@ -290,8 +317,9 @@ export async function dependencies(value: unknown, cloudId?: string) {
           errors.add("HTTP " + response.status);
           return;
         }
-        const data = await response.json();
-        if (data.errors?.length) errors.add(graphProblem(data.errors));
+        const data = response.body;
+        if (data.errors?.length)
+          errors.add("Item lookup · " + graphProblem(data.errors));
         const item = data.data?.jiraWorkItem;
         if (!item) return data.errors?.length ? undefined : null;
         if (item.id === prefix + numeric || String(item.id) === numeric)

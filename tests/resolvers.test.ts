@@ -585,3 +585,37 @@ test("a transient gateway error gets one retry and can confirm the visible link"
   assert.equal(calls, 2);
   assert.equal(r.relations[0].graph, "Blocking link");
 });
+test("a null Graph response can recover without retrying partial edges", async () => {
+  let calls = 0;
+  const { run } = await sandbox(false, false, false, undefined, [], () => ({
+    ok: true,
+    json: async () => ({
+      errors: [{ message: "NullValueInNonNullableField" }],
+      data:
+        ++calls === 1
+          ? null
+          : {
+              jiraWorkItemHierarchy: { edges: [null, { node: { id: "777" } }] },
+            },
+    }),
+  }));
+  const r = await run("dependencies", { issue: "OPS-2" });
+  assert.equal(calls, 2);
+  assert.equal(r.relations[0].graph, "Blocking link");
+  assert.match(r.reason, /incomplete data/);
+});
+test("validation errors do not imply a schema defect or trigger retries", async () => {
+  let calls = 0;
+  const { run } = await sandbox(false, false, false, undefined, [], () => ({
+    ok: true,
+    json: async () => {
+      calls++;
+      return {
+        errors: [{ extensions: { classification: "ValidationError" } }],
+      };
+    },
+  }));
+  const r = await run("dependencies", { issue: "OPS-2" });
+  assert.equal(calls, 1);
+  assert.equal(r.reason, "Graph validation failed");
+});
