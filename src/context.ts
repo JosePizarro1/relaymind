@@ -100,6 +100,36 @@ export async function recentBlocker(value: unknown, cloudId?: string) {
     };
   return { issue: hit.key, ...(await dependencies(hit.key, cloudId)) };
 }
+function graphProblem(errors: any[]) {
+  const messages = errors.map((e) => String(e?.message ?? "")).join(" ");
+  if (/not permitted to query this organi[sz]ation/i.test(messages))
+    return "organization access denied";
+  if (/scope|permission|forbidden|unauthori|not permitted/i.test(messages))
+    return "check Graph permissions";
+  if (/rate limit|throttl/i.test(messages)) return "rate limited";
+  if (/timeout|timed out/i.test(messages)) return "timeout";
+  if (/non.?null|graphstore|cypherquery/i.test(messages))
+    return "Graph returned incomplete data";
+  if (/field|validation|argument/i.test(messages)) return "schema mismatch";
+  return "query unavailable";
+}
+
+// Retry only transient read failures, once across the entire investigation.
+function graphReader() {
+  let retried = false;
+  return async (name: string, query: string, workItemAri: string) => {
+    const send = () =>
+      api.asUser().requestTeamworkGraph(query, { workItemAri }, name);
+    const response = await send();
+    if (!retried && [502, 503, 504].includes(response.status)) {
+      retried = true;
+      await new Promise((resolve) => setTimeout(resolve, 250));
+      return send();
+    }
+    return response;
+  };
+}
+
 export async function dependencies(value: unknown, cloudId?: string) {
   const key = issueKey(value);
   const jira = await api
@@ -109,7 +139,18 @@ export async function dependencies(value: unknown, cloudId?: string) {
   const { id, fields } = await jira.json();
   if (!/^\d+$/.test(id)) throw Error("Invalid issue identifier");
   const available = Array.isArray(fields?.issuelinks);
-  const visible = new Map<string, { id: string; label: string }>();
+  const read = graphReader();
+  const visible = new Map<
+    string,
+    {
+      id: string;
+      label: string;
+      key: string;
+      summary: string;
+      direction: string;
+      status: string;
+    }
+  >();
   for (const link of fields?.issuelinks ?? []) {
     if (!blocking(link)) continue;
     const other = link.outwardIssue || link.inwardIssue;
@@ -117,17 +158,32 @@ export async function dependencies(value: unknown, cloudId?: string) {
     const label = (link.outwardIssue ? "Blocks " : "Blocked by ") + other.key;
     visible.set(label, {
       id: String(other.id ?? ""),
+      key: other.key,
+      direction: link.outwardIssue ? "Blocks" : "Blocked by",
+      summary: other.fields?.summary || "",
+      status: other.fields?.status?.name || "",
       label: label + " · " + (other.fields?.summary || ""),
     });
   }
   const rows = [...visible.values()];
   const items = rows.slice(0, 8).map((r) => r.label);
   const limit = rows.length > 8 ? "showing 8 of " + rows.length : "";
+  const evidence = new Map<string, string>();
   const result = (source: string, reason: string) => ({
     source,
     reason: [reason, limit].filter(Boolean).join(" · "),
     available,
     items,
+    relations: rows
+      .slice(0, 8)
+      .map(({ id, key, direction, summary, status }) => ({
+        key,
+        direction,
+        summary,
+        status,
+        graph: evidence.get(id) || null,
+      })),
+    total: rows.length,
   });
   if (!available || !cloudId)
     return result(
@@ -146,13 +202,7 @@ export async function dependencies(value: unknown, cloudId?: string) {
         "query RelayMind_dependencies($workItemAri: ID!) { jiraWorkItemHierarchy(id: $workItemAri, kinds: [" +
         kinds +
         "]) { edges { node { ... on JiraWorkItem { id } } } } }";
-      const response = await api
-        .asUser()
-        .requestTeamworkGraph(
-          query,
-          { workItemAri: root },
-          "RelayMind_dependencies",
-        );
+      const response = await read("RelayMind_dependencies", query, root);
       if (!response.ok) {
         errors.add("HTTP " + response.status);
         return ids;
@@ -160,18 +210,7 @@ export async function dependencies(value: unknown, cloudId?: string) {
       const data = await response.json();
       const edges = data.data?.jiraWorkItemHierarchy?.edges;
       if (data.errors?.length || !Array.isArray(edges)) {
-        const error = data.errors?.[0];
-        const msg = String(error?.message || "");
-        const code = error?.extensions?.code || error?.extensions?.errorType;
-        errors.add(
-          /scope|permission|forbidden|unauthori/i.test(msg)
-            ? "check Graph permissions"
-            : /field|validation|argument/i.test(msg)
-              ? "schema mismatch"
-              : typeof code === "string" && /^[a-zA-Z_]{3,45}$/.test(code)
-                ? code
-                : "query unavailable",
-        );
+        errors.add(graphProblem(data.errors || []));
       }
       if (Array.isArray(edges))
         for (const edge of edges) {
@@ -190,7 +229,11 @@ export async function dependencies(value: unknown, cloudId?: string) {
   const targets = [
     ...new Set(rows.map((r) => r.id).filter((v) => /^[1-9]\d*$/.test(v))),
   ];
-  for (const target of targets) if (direct.has(target)) matches.add(target);
+  for (const target of targets)
+    if (direct.has(target)) {
+      matches.add(target);
+      evidence.set(target, "Blocking link");
+    }
   if (!rows.length) {
     if (errors.size || direct.size)
       return result(
@@ -206,6 +249,7 @@ export async function dependencies(value: unknown, cloudId?: string) {
     for (const target of targets)
       if (!matches.has(target) && linked.has(target)) {
         matches.add(target);
+        evidence.set(target, "Related item");
         generic++;
       }
   }
@@ -222,6 +266,7 @@ export async function dependencies(value: unknown, cloudId?: string) {
           );
           if (reverse.has(String(id))) {
             matches.add(target);
+            evidence.set(target, "Reverse link");
             generic++;
           }
         }),
@@ -229,31 +274,29 @@ export async function dependencies(value: unknown, cloudId?: string) {
   const count = rows.filter((r) => matches.has(r.id)).length;
   if (count === rows.length && !generic && !errors.size)
     return result("Teamwork Graph", "");
-  // Reading an endpoint does not confirm its edge. Enrich one unresolved
-  // pair with its status, keeping Jira as the source of that dependency.
+  // Reading an endpoint does not confirm its edge. Check one unresolved
+  // pair for visibility, keeping Jira as the source of that dependency.
   let endpoints = "";
   const missing = targets.find((t) => !matches.has(t));
   if (missing && (!errors.size || errors.has("query unavailable"))) {
     const check = async (numeric: string) => {
       try {
-        const response = await api
-          .asUser()
-          .requestTeamworkGraph(
-            "query RelayMind_item($workItemAri: ID!) { jiraWorkItem(id: $workItemAri) { id status { name } } }",
-            { workItemAri: prefix + numeric },
-            "RelayMind_item",
-          );
-        if (!response.ok) return;
+        const response = await read(
+          "RelayMind_item",
+          "query RelayMind_item($workItemAri: ID!) { jiraWorkItem(id: $workItemAri) { id } }",
+          prefix + numeric,
+        );
+        if (!response.ok) {
+          errors.add("HTTP " + response.status);
+          return;
+        }
         const data = await response.json();
+        if (data.errors?.length) errors.add(graphProblem(data.errors));
         const item = data.data?.jiraWorkItem;
         if (!item) return data.errors?.length ? undefined : null;
         if (item.id === prefix + numeric || String(item.id) === numeric)
-          return {
-            status:
-              typeof item.status?.name === "string"
-                ? item.status.name.slice(0, 80)
-                : "",
-          };
+          return true;
+        errors.add("unexpected item identifier");
       } catch {
         return;
       }
@@ -266,10 +309,6 @@ export async function dependencies(value: unknown, cloudId?: string) {
       item ? "visible" : item === null ? "not returned" : "unavailable";
     endpoints =
       "case " + describe(root) + ", linked case " + describe(neighbor);
-    if (neighbor?.status)
-      rows.slice(0, 8).forEach((r, i) => {
-        if (r.id === missing) items[i] += " · Graph status: " + neighbor.status;
-      });
   }
   const coverage =
     count + "/" + rows.length + " links matched · direction from Jira";

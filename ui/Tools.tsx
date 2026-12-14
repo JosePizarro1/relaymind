@@ -27,15 +27,29 @@ export function Projects() {
     </datalist>
   );
 }
+type Relation = {
+  key: string;
+  direction: string;
+  summary: string;
+  status: string;
+  graph: string | null;
+};
+type Report = {
+  issue: string;
+  relations: Relation[];
+  total: number;
+  reason: string;
+};
 export function Tools({ issue, area }: { issue: string; area: string }) {
   const [busy, setBusy] = useState(false),
     [message, set] = useState(""),
     [term, search] = useState(area);
   const [pages, results] = useState<{ id: string; title: string }[]>([]),
-    [related, links] = useState<string[]>([]);
-  async function run(kind: string) {
+    [report, show] = useState<Report | null>(null);
+  const [trail, navigate] = useState<string[]>([]);
+  async function run(kind: string, path: string[] = []) {
     setBusy(true);
-    links([]);
+    show(null);
     results([]);
     set("");
     try {
@@ -74,10 +88,10 @@ export function Tools({ issue, area }: { issue: string; area: string }) {
             : "No visible matches. Check the wording and space access.",
         );
       } else {
-        links([]);
+        const focus = path.at(-1) || issue;
         const {
-          items,
-          source,
+          relations,
+          total,
           reason,
           available,
           issue: found,
@@ -85,27 +99,26 @@ export function Tools({ issue, area }: { issue: string; area: string }) {
         } = await call<{
           issue?: string;
           message?: string;
-          items: string[];
-          source: string;
+          relations: Relation[];
+          total: number;
           reason: string;
           available: boolean;
-        }>(kind === "recent" ? "recentBlocker" : "dependencies", { issue });
+        }>(kind === "recent" ? "recentBlocker" : "dependencies", {
+          issue: focus,
+        });
         if (notice) {
           set(notice);
           return;
         }
-        links(items);
+        const current = found || focus;
+        navigate(path.length ? path : [current]);
+        show({ issue: current, relations, total, reason });
         set(
-          source +
-            " · " +
-            (found || issue) +
-            " · " +
-            (!available
-              ? "Link data unavailable"
-              : items.length
-                ? "Blocking relationships"
-                : "No visible blocking relationships") +
-            (reason ? " (Teamwork Graph: " + reason + ")" : ""),
+          !available
+            ? "Jira link data unavailable"
+            : total
+              ? ""
+              : "No visible blocking relationships for " + current,
         );
       }
     } catch {
@@ -196,12 +209,101 @@ export function Tools({ issue, area }: { issue: string; area: string }) {
           {p.title} ↗
         </button>
       ))}
-      {related.length > 0 && (
-        <ul className="list-disc pl-5 mt-3">
-          {related.map((title, i) => (
-            <li key={i}>{title}</li>
-          ))}
-        </ul>
+      {report && (
+        <section
+          aria-label="Dependency review"
+          className="mt-3 rounded-xl border border-indigo-100 bg-white p-4"
+        >
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <strong>Dependencies · {report.issue}</strong>
+            {trail.length > 1 && (
+              <button
+                type="button"
+                className="btn"
+                onClick={() => run("graph", trail.slice(0, -1))}
+              >
+                Back to {trail.at(-2)}
+              </button>
+            )}
+          </div>
+          {report.total > 0 && (
+            <p className="mt-1 text-xs">
+              Jira supplies direction and status. Teamwork Graph checks each
+              link. Showing {report.relations.length} of {report.total}.
+            </p>
+          )}
+          {["Blocked by", "Blocks"].map((direction) => {
+            const list = report.relations.filter(
+              (r) => r.direction === direction,
+            );
+            if (!list.length) return null;
+            return (
+              <div key={direction} className="mt-4">
+                <h4 className="text-xs font-semibold uppercase tracking-wide text-slate-600">
+                  {direction === "Blocks"
+                    ? "Work this case blocks"
+                    : "Work blocking this case"}
+                </h4>
+                <ul className="divide-y divide-slate-100">
+                  {list.map((r) => (
+                    <li
+                      key={r.key}
+                      className="py-3 flex flex-wrap items-center gap-3"
+                    >
+                      <div className="min-w-0 flex-1 basis-48 break-words">
+                        <button
+                          type="button"
+                          className="font-semibold text-indigo-700 underline"
+                          onClick={async () => {
+                            try {
+                              await (
+                                await import("@forge/bridge")
+                              ).router.open(
+                                "/browse/" + encodeURIComponent(r.key),
+                              );
+                            } catch {
+                              set("Could not open " + r.key);
+                            }
+                          }}
+                        >
+                          {r.key} ↗
+                        </button>
+                        {r.status && (
+                          <span className="ml-2 inline-block rounded bg-slate-100 px-2 text-xs text-slate-700">
+                            {r.status}
+                          </span>
+                        )}
+                        <div>{r.summary}</div>
+                        <small>
+                          {r.graph
+                            ? "Teamwork Graph · " + r.graph
+                            : "Jira · Link unconfirmed by Graph"}
+                        </small>
+                      </div>
+                      {!trail.includes(r.key) && trail.length < 6 && (
+                        <button
+                          type="button"
+                          className="btn"
+                          onClick={() => run("graph", [...trail, r.key])}
+                        >
+                          Explore {r.key}
+                        </button>
+                      )}
+                    </li>
+                  ))}
+                </ul>
+              </div>
+            );
+          })}
+          {report.reason && (
+            <details className="text-xs text-slate-600 mt-2">
+              <summary className="cursor-pointer">
+                Teamwork Graph details
+              </summary>
+              <p className="mt-2">{report.reason}</p>
+            </details>
+          )}
+        </section>
       )}
     </div>
   );

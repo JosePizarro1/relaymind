@@ -9,6 +9,7 @@ async function sandbox(
   graphDown = false,
   graph?: (q: string, ari: string) => string[],
   extra: any[] = [],
+  respond?: (query: string) => any,
 ) {
   const { outputFiles } = await build({
     entryPoints: ["src/index.ts"],
@@ -42,31 +43,33 @@ async function sandbox(
       route: String.raw,
       asUser: () => ({
         requestTeamworkGraph: async (_q: string, args: any) =>
-          graphDown
-            ? { ok: false, status: 403 }
-            : {
-                ok: true,
-                json: async () =>
-                  _q.includes("query RelayMind_item(")
-                    ? {
-                        data: {
-                          jiraWorkItem: {
-                            id: args.workItemAri,
-                            status: { name: "Done" },
+          respond
+            ? respond(_q)
+            : graphDown
+              ? { ok: false, status: 403 }
+              : {
+                  ok: true,
+                  json: async () =>
+                    _q.includes("query RelayMind_item(")
+                      ? {
+                          data: {
+                            jiraWorkItem: {
+                              id: args.workItemAri,
+                              status: { name: "Done" },
+                            },
+                          },
+                        }
+                      : {
+                          data: {
+                            jiraWorkItemHierarchy: {
+                              edges: (graph
+                                ? graph(_q, args.workItemAri)
+                                : [args.workItemAri.replace(/123$/, "777")]
+                              ).map((id) => ({ node: { id } })),
+                            },
                           },
                         },
-                      }
-                    : {
-                        data: {
-                          jiraWorkItemHierarchy: {
-                            edges: (graph
-                              ? graph(_q, args.workItemAri)
-                              : [args.workItemAri.replace(/123$/, "777")]
-                            ).map((id) => ({ node: { id } })),
-                          },
-                        },
-                      },
-              },
+                },
         requestJira: async (url: string, opts?: any) => {
           if (url.includes("issueLinkType"))
             return {
@@ -411,6 +414,16 @@ test("Jira fallback preserves direction and discloses missing Graph access", asy
     items: ["Blocked by OPS-7 · Earlier"],
     source: "Jira",
     reason: "HTTP 403",
+    total: 1,
+    relations: [
+      {
+        key: "OPS-7",
+        direction: "Blocked by",
+        status: "",
+        summary: "Earlier",
+        graph: null,
+      },
+    ],
   });
 });
 
@@ -503,9 +516,11 @@ test("partial Graph data keeps every visible Jira direction and ignores foreign 
   const r = await run("dependencies", { issue: "OPS-2" });
   assert.deepEqual(r.items, [
     "Blocked by OPS-7 · Earlier",
-    "Blocks OPS-8 · Next · Graph status: Done",
+    "Blocks OPS-8 · Next",
   ]);
   assert.match(r.reason, /1\/2 links matched/);
+  assert.equal(r.relations[0].graph, "Blocking link");
+  assert.equal(r.relations[1].graph, null);
 });
 test("generic and reverse Graph edges need a Jira blocking link", async () => {
   for (const reverse of [false, true]) {
@@ -528,6 +543,45 @@ test("empty Graph never suppresses a Jira dependency", async () => {
   assert.equal(r.source, "Jira");
   assert.match(r.reason, /0\/1 links matched/);
   assert.match(r.reason, /case visible, linked case visible/);
-  assert.match(r.items[0], /Graph status: Done/);
+  assert.equal(r.relations[0].graph, null);
   assert.equal(r.items.length, 1);
+});
+test("Graph organization denial is explicit, sanitized and never retried", async () => {
+  let calls = 0;
+  const { run } = await sandbox(false, false, false, undefined, [], () => {
+    calls++;
+    return {
+      ok: true,
+      json: async () => ({
+        errors: [
+          {
+            message:
+              "User is not permitted to query this organization private-id",
+          },
+        ],
+      }),
+    };
+  });
+  const r = await run("dependencies", { issue: "OPS-2" });
+  assert.equal(calls, 1);
+  assert.equal(r.reason, "organization access denied");
+  assert.equal(r.relations[0].graph, null);
+});
+test("a transient gateway error gets one retry and can confirm the visible link", async () => {
+  let calls = 0;
+  const { run } = await sandbox(false, false, false, undefined, [], () =>
+    ++calls === 1
+      ? { ok: false, status: 503 }
+      : {
+          ok: true,
+          json: async () => ({
+            data: {
+              jiraWorkItemHierarchy: { edges: [{ node: { id: "777" } }] },
+            },
+          }),
+        },
+  );
+  const r = await run("dependencies", { issue: "OPS-2" });
+  assert.equal(calls, 2);
+  assert.equal(r.relations[0].graph, "Blocking link");
 });
