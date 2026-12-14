@@ -92,7 +92,7 @@ export async function dependencies(value: unknown, cloudId?: string) {
   };
   if (!cloudId) return fallback("site context missing");
   try {
-    const ari = "ari:cloud:jira/" + cloudId + "/issue/" + id;
+    const ari = "ari:cloud:jira:" + cloudId + ":issue/" + id;
     // Some preview schemas expose different work-item display fields.
     for (const field of ["summary", "title", "id"]) {
       const query =
@@ -122,7 +122,7 @@ export async function dependencies(value: unknown, cloudId?: string) {
         const code = error?.extensions?.code || error?.extensions?.errorType;
         const reason = /scope|permission|forbidden|unauthori/i.test(msg)
           ? "check Graph permissions"
-          : /ari|identifier/i.test(msg)
+          : /\bari\b|identifier/i.test(msg)
             ? "work item identifier"
             : /not enabled|not available/i.test(msg)
               ? "feature unavailable"

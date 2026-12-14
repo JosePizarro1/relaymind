@@ -285,7 +285,7 @@ test("case excerpts are bounded and respect Jira and Confluence access", async (
     { title: "Guide", id: "42" },
   ]);
   assert.deepEqual((await run("dependencies", { issue: "OPS-2" })).items, [
-    "ari:cloud:jira/site/issue/123",
+    "ari:cloud:jira:site:issue/123",
   ]);
   deny();
   await assert.rejects(readCase({ issueKey: "OPS-2" }));
@@ -346,4 +346,11 @@ test("Jira fallback preserves direction and discloses missing Graph access", asy
     source: "Jira",
     reason: "HTTP 403",
   });
+});
+
+test("Graph responds directly with a site-scoped Jira issue ARI", async () => {
+  const { run } = await sandbox();
+  const r = await run("dependencies", { issue: "OPS-2" });
+  assert.equal(r.source, "Teamwork Graph");
+  assert.match(r.items[0], /^ari:cloud:jira:[^:]+:issue\/[0-9]+$/);
 });

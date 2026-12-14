@@ -53,6 +53,7 @@ export function Tools({ issue, area }: { issue: string; area: string }) {
             issue.split("-")[0] +
             " and interview me about this workflow one question at a time. Write a step-by-step operating guide from my answers and offer to save both the answers and the guide with save-interview after I confirm.",
         });
+        window.dispatchEvent(new Event("relaymind:interview"));
         set(
           "Confirm saving in Rovo. Open the handover form and refresh your private draft.",
         );
@@ -271,15 +272,30 @@ export function InterviewInbox({
   const [state, setState] = useState("Loading…");
   const [expanded, show] = useState(false);
   const request = React.useRef(0);
-  async function refresh() {
+  const lastSeen = React.useRef<string | undefined>(undefined);
+  const [watching, watch] = useState(false);
+  const loading = React.useRef(false);
+  async function refresh(background = false) {
+    if (background && loading.current) return;
+    loading.current = true;
     const n = ++request.current;
-    setState("Loading…");
+    if (!background) setState("Loading…");
     try {
       const r = await call<{ record: Interview | null }>("latestInterview", {
         area,
         project,
       });
       if (request.current !== n) return;
+      if (background && lastSeen.current === r.record?.savedAt && r.record) {
+        setState("");
+        setRecord(r.record);
+        return;
+      }
+      if (lastSeen.current !== r.record?.savedAt) {
+        show(false);
+        if (r.record) watch(false);
+      }
+      lastSeen.current = r.record?.savedAt;
       setRecord(r.record);
       setState(
         r.record
@@ -293,17 +309,40 @@ export function InterviewInbox({
           "Cannot load the interview. Check access to the original issue.",
         );
       }
+    } finally {
+      if (request.current === n) loading.current = false;
     }
   }
   React.useEffect(() => {
     void refresh();
     const onFocus = () => void refresh();
+    const begin = () => watch(true);
+    window.addEventListener("relaymind:interview", begin);
     window.addEventListener("focus", onFocus);
     return () => {
+      window.removeEventListener("relaymind:interview", begin);
       request.current++;
       window.removeEventListener("focus", onFocus);
     };
   }, [project, area]);
+  React.useEffect(() => {
+    if (!watching) return;
+    let active = false;
+    const timer = window.setInterval(async () => {
+      if (active || document.hidden) return;
+      active = true;
+      try {
+        await refresh(true);
+      } finally {
+        active = false;
+      }
+    }, 15000);
+    const stop = window.setTimeout(() => watch(false), 600000);
+    return () => {
+      window.clearInterval(timer);
+      window.clearTimeout(stop);
+    };
+  }, [watching, project, area]);
   return (
     <aside className="my-4">
       <div className="flex flex-wrap items-center gap-3 justify-between">
@@ -317,6 +356,12 @@ export function InterviewInbox({
           Refresh draft
         </button>
       </div>
+      {watching && (
+        <p>
+          Checking for a new guide every 15 seconds for up to 10 minutes.
+          Confirm the private save in Rovo. Your edits stay in place.
+        </p>
+      )}
       <p role="status">
         {state ||
           (record

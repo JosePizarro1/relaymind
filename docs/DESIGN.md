@@ -31,3 +31,9 @@ The simulation checks one or two concurrent absences. A process is exposed when 
 - Markdown exports include summaries and practice evidence. Use synthetic, non-sensitive data. Never include credentials or personal assessments.
 - Teamwork Graph retrieves up to eight visible titles from the first page of blocking relationships on demand. The optional Confluence search returns up to five candidate pages. Neither call changes the score automatically.
 - Practice tasks require an approved guide and a visible partner. The viewer confirms creation and assignment in a project supporting Task or Tarea. Only the process name and generic instructions go to Jira. For each viewer, a matching plan and partner reuse the saved task key. Check Jira manually after a timeout before retrying. A pending lock expires after ten minutes.
+
+## Interview delivery
+
+The save action uses the authenticated Jira viewer when Forge omits the account from the action context. It ignores identity fields supplied by the model. Only the account ID is used for draft isolation. The interview form checks for a saved guide every 15 seconds for up to ten minutes after opening Rovo, skipping hidden tabs. Refresh draft also works manually. Review a new guide before importing it into the editor.
+
+Dependency lookups use the Jira issue ARI including site and numeric issue ID. Jira blocking links are a labeled fallback if the Graph request fails or omits known links. Confluence needs a separate connection on the same site.

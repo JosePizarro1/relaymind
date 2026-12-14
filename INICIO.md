@@ -17,3 +17,5 @@ npm run jira
 Para actualizar una instalación existente del mismo sitio conserva el ID registrado y ejecuta `npm run jira -- --connected --upgrade`. Si Forge pide un cambio de permisos revísalo. No se publica en producción ni en Devpost.
 
 [Crear token de Atlassian](https://id.atlassian.com/manage-profile/security/api-tokens) · [Forge CLI](https://developer.atlassian.com/platform/forge/cli-reference/install/)
+
+Para habilitar Confluence, después de instalar Jira ejecuta `forge install -e development -p Confluence -s empresa.atlassian.net` con el dominio del mismo sitio de desarrollo. Comprueba ambas conexiones con `forge install list -e development`. RelayMind usa el permiso de lectura de usuarios de Jira para verificar la identidad de quien guarda el borrador de Rovo cuando la acción llega sin identificador de cuenta.
