@@ -4,7 +4,7 @@ import { kvs } from "@forge/kvs";
 import { createHash } from "node:crypto";
 import { group, projectKey, risk, Ticket, Plan } from "./model";
 const resolver = new Resolver();
-import { guides, dependencies } from "./context";
+import { guides, dependencies, recentBlocker } from "./context";
 export { readCase, guides } from "./context";
 import { validDraft } from "./model";
 import { issueKey } from "./context";
@@ -117,6 +117,9 @@ resolver.define("guides", async ({ payload }) => {
     };
   }
 });
+resolver.define("recentBlocker", ({ payload, context }) =>
+  recentBlocker(payload.issue, context.cloudId),
+);
 resolver.define("dependencies", ({ payload, context }) =>
   dependencies(payload.issue, context.cloudId),
 );

@@ -49,6 +49,25 @@ async function sandbox(paged = false, training = false, graphDown = false) {
                 }),
               },
         requestJira: async (url: string, opts?: any) => {
+          if (url.includes("issueLinkType"))
+            return {
+              ok: !denied,
+              json: async () => ({
+                issues: [
+                  {
+                    key: "OPS-2",
+                    fields: {
+                      issuelinks: [
+                        {
+                          type: { name: "Blocks" },
+                          inwardIssue: { key: "OPS-7" },
+                        },
+                      ],
+                    },
+                  },
+                ],
+              }),
+            };
           if (url === "/rest/api/3/myself")
             return {
               ok: !denied,
@@ -429,4 +448,19 @@ test("space picker follows pagination and never substitutes a destination on fai
   ]);
   deny();
   await assert.rejects(run("spaces"));
+});
+
+test("project blocker lookup is bounded to a valid issue project and handles denied searches", async () => {
+  const { run, deny } = await sandbox();
+  await assert.rejects(
+    run("recentBlocker", { issue: "OPS OR project = QA-1" }),
+  );
+  const r = await run("recentBlocker", { issue: "OPS-9" });
+  assert.equal(r.issue, "OPS-2");
+  assert.equal(r.source, "Teamwork Graph");
+  deny();
+  assert.match(
+    (await run("recentBlocker", { issue: "OPS-9" })).message,
+    /Cannot search/,
+  );
 });

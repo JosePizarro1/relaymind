@@ -75,17 +75,30 @@ export function Tools({ issue, area }: { issue: string; area: string }) {
         );
       } else {
         links([]);
-        const { items, source, reason, available } = await call<{
+        const {
+          items,
+          source,
+          reason,
+          available,
+          issue: found,
+          message: notice,
+        } = await call<{
+          issue?: string;
+          message?: string;
           items: string[];
           source: string;
           reason: string;
           available: boolean;
-        }>("dependencies", { issue });
+        }>(kind === "recent" ? "recentBlocker" : "dependencies", { issue });
+        if (notice) {
+          set(notice);
+          return;
+        }
         links(items);
         set(
           source +
             " · " +
-            issue +
+            (found || issue) +
             " · " +
             (!available
               ? "Link data unavailable"
@@ -127,6 +140,14 @@ export function Tools({ issue, area }: { issue: string; area: string }) {
         >
           <GitFork size={16} />
           Dependencies
+        </button>
+        <button
+          type="button"
+          disabled={busy}
+          className="btn"
+          onClick={() => run("recent")}
+        >
+          Latest linked case · {issue.split("-")[0]}
         </button>
       </div>
       <p>

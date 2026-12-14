@@ -58,6 +58,48 @@ export async function guides(payload: { term: string }) {
       title: r.title || r.content.title,
     }));
 }
+function blocking(link: any) {
+  return (
+    /^(blocks|bloquea|bloqueos)$/i.test(link.type?.name ?? "") ||
+    /^(blocks|bloquea)$/i.test(link.type?.outward ?? "")
+  );
+}
+export async function recentBlocker(value: unknown, cloudId?: string) {
+  const project = issueKey(value).split("-")[0];
+  const jql =
+    'project = "' +
+    project +
+    '" AND issueLinkType = "Blocks" ORDER BY updated DESC';
+  const res = await api
+    .asUser()
+    .requestJira(
+      route`/rest/api/3/search/jql?jql=${jql}&fields=issuelinks&maxResults=25`,
+    );
+  if (!res.ok)
+    return {
+      message:
+        "Cannot search for blocking links in " +
+        project +
+        ". Check link type names and access.",
+    };
+  const { issues } = await res.json();
+  const hit = issues.find(
+    (i: any) =>
+      i.key.startsWith(project + "-") &&
+      i.fields?.issuelinks?.some(
+        (link: any) =>
+          blocking(link) && (link.outwardIssue?.key || link.inwardIssue?.key),
+      ),
+  );
+  if (!hit)
+    return {
+      message:
+        "No visible blocking links among the latest matches in " +
+        project +
+        ".",
+    };
+  return { issue: hit.key, ...(await dependencies(hit.key, cloudId)) };
+}
 export async function dependencies(value: unknown, cloudId?: string) {
   const key = issueKey(value);
   const jira = await api
@@ -69,11 +111,7 @@ export async function dependencies(value: unknown, cloudId?: string) {
   const fallback = (reason: string) => {
     const items: string[] = [];
     for (const link of fields?.issuelinks ?? []) {
-      if (
-        !/^(blocks|bloquea|bloqueos)$/i.test(link.type?.name ?? "") &&
-        !/^(blocks|bloquea)$/i.test(link.type?.outward ?? "")
-      )
-        continue;
+      if (!blocking(link)) continue;
       const other = link.outwardIssue || link.inwardIssue;
       if (other?.key)
         items.push(
@@ -97,7 +135,7 @@ export async function dependencies(value: unknown, cloudId?: string) {
     for (const field of ["summary", "title", "id"]) {
       const query =
         "query RelayMind_dependencies($workItemAri: ID!) { jiraWorkItemHierarchy(id: $workItemAri, kinds: [BLOCKS, BLOCKED_BY]) { edges { node { ... on JiraWorkItem { " +
-        field +
+        (field === "id" ? "id" : "id " + field) +
         " } } } } }";
       const response = await api
         .asUser()
@@ -161,15 +199,31 @@ export async function dependencies(value: unknown, cloudId?: string) {
         );
       }
       const items = edges
-        .flatMap((e) =>
-          e.node?.[field]
-            ? [
-                field === "id"
-                  ? "Jira issue " + String(e.node.id).split("/").pop()
-                  : String(e.node[field]),
-              ]
-            : [],
-        )
+        .flatMap((e) => {
+          const node = e.node;
+          if (!node?.[field]) return [];
+          const numeric = String(node.id || "")
+            .split("/")
+            .pop();
+          const link =
+            numeric &&
+            fields?.issuelinks?.find(
+              (l: any) =>
+                blocking(l) &&
+                String((l.outwardIssue || l.inwardIssue)?.id) === numeric,
+            );
+          const linked = link && (link.outwardIssue || link.inwardIssue);
+          if (linked?.key)
+            return [
+              (link.outwardIssue ? "Blocks " : "Blocked by ") +
+                linked.key +
+                " · " +
+                (linked.fields?.summary || node[field]),
+            ];
+          return [
+            field === "id" ? "Jira issue " + numeric : String(node[field]),
+          ];
+        })
         .slice(0, 8);
       if (!items.length && (edges.length || fallback("").items.length))
         return fallback("incomplete results");
