@@ -442,16 +442,27 @@ export function SpacePicker({
   value: string;
   onChange: (id: string) => void;
 }) {
+  const [hint, notify] = useState("Loading Confluence spaces…");
   const [spaces, set] = useState<{ name: string; id: string; key: string }[]>(
     [],
   );
   React.useEffect(() => {
     call<{ items: typeof spaces }>("spaces", {})
-      .then((r) => set(r.items))
-      .catch(() => set([]));
+      .then((r) => {
+        set(r.items);
+        notify(
+          r.items.length ? "" : "No visible spaces. Check Confluence access.",
+        );
+      })
+      .catch(() =>
+        notify(
+          "Space directory unavailable. Check the Confluence connection or enter a space ID.",
+        ),
+      );
   }, []);
   return (
     <>
+      {hint && <p role="status">{hint}</p>}
       {spaces.length > 0 && (
         <label>
           Confluence destination

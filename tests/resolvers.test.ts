@@ -131,6 +131,29 @@ async function sandbox(paged = false, training = false, graphDown = false) {
           };
         },
         requestConfluence: async (url: string, options: any) => {
+          if (url.startsWith("/wiki/api/v2/spaces?"))
+            return {
+              ok: !denied,
+              json: async () =>
+                url.includes("cursor=")
+                  ? {
+                      results: [
+                        {
+                          id: "16",
+                          name: "My space",
+                          key: "~private",
+                          type: "personal",
+                        },
+                      ],
+                    }
+                  : {
+                      results: [
+                        { id: "14", name: "Support", key: "SUP" },
+                        { id: "bad", name: "Invalid", key: "BAD" },
+                      ],
+                      _links: { next: "/wiki/api/v2/spaces?cursor=next" },
+                    },
+            };
           if (!options)
             return {
               ok: !denied,
@@ -396,4 +419,14 @@ test("Confluence draft checks user, exact review and source, excludes interview 
   assert.ok(page.body.value.includes(example[0]));
   deny();
   await assert.rejects(run("createDraft", args));
+});
+
+test("space picker follows pagination and never substitutes a destination on failure", async () => {
+  const { run, deny } = await sandbox();
+  assert.deepEqual((await run("spaces")).items, [
+    { id: "16", name: "My space", key: "Personal" },
+    { id: "14", name: "Support", key: "SUP" },
+  ]);
+  deny();
+  await assert.rejects(run("spaces"));
 });

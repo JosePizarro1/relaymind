@@ -144,6 +144,7 @@ permissions:
     - write:jira-work
     - read:graph:issue:jira
     - search:confluence
+    - read:space:confluence
     - storage:app
     - write:page:confluence
   content:

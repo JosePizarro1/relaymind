@@ -339,24 +339,36 @@ resolver.define("publish", ({ payload, context }) =>
 );
 import { draftPage } from "./model";
 resolver.define("spaces", async () => {
-  const cql = "type = space";
-  const res = await api
-    .asUser()
-    .requestConfluence(route`/wiki/rest/api/search?cql=${cql}&limit=100`);
-  if (!res.ok) throw Error("Cannot list spaces");
-  const { results } = await res.json();
+  const spaces = new Map<string, { id: string; name: string; key: string }>();
+  let cursor: string | undefined;
+  for (let i = 0; i < 5; i++) {
+    const res = await api
+      .asUser()
+      .requestConfluence(
+        cursor
+          ? route`/wiki/api/v2/spaces?status=current&limit=100&cursor=${cursor}`
+          : route`/wiki/api/v2/spaces?status=current&limit=100`,
+      );
+    if (!res.ok) throw Error("Cannot list spaces (" + res.status + ")");
+    const { results, _links } = await res.json();
+    for (const r of results) {
+      if (/^\d+$/.test(r.id) && r.name && r.key)
+        spaces.set(String(r.id), {
+          id: String(r.id),
+          name: r.name,
+          key: r.type === "personal" ? "Personal" : r.key,
+        });
+    }
+    if (!_links?.next) break;
+    const next = new URL(
+      _links.next,
+      "https://example.invalid",
+    ).searchParams.get("cursor");
+    if (!next || next === cursor) break;
+    cursor = next;
+  }
   return {
-    items: results.flatMap((r: any) =>
-      /^\d+$/.test(r.space?.id)
-        ? [
-            {
-              id: String(r.space.id),
-              name: r.space.name || r.title,
-              key: r.space.key,
-            },
-          ]
-        : [],
-    ),
+    items: [...spaces.values()].sort((a, b) => a.name.localeCompare(b.name)),
   };
 });
 resolver.define("createDraft", async ({ payload, context }) => {
@@ -438,16 +450,14 @@ async function writePage(page: ReturnType<typeof guidePage>, account?: string) {
     keyPolicy: "FAIL_IF_EXISTS",
     ttl: { unit: "MINUTES", value: 10 },
   });
-  const res = await api
-    .asUser()
-    .requestConfluence(route`/wiki/api/v2/pages`, {
-      method: "POST",
-      headers: {
-        "Content-Type": "application/json",
-        Accept: "application/json",
-      },
-      body: JSON.stringify(page),
-    });
+  const res = await api.asUser().requestConfluence(route`/wiki/api/v2/pages`, {
+    method: "POST",
+    headers: {
+      "Content-Type": "application/json",
+      Accept: "application/json",
+    },
+    body: JSON.stringify(page),
+  });
   if (!res.ok) {
     if (res.status < 500) await kvs.delete(receipt);
     throw Error(
