@@ -12,7 +12,7 @@ Find fragile processes in Jira, interview the owner, and check whether a teammat
 ![Rovo](https://img.shields.io/badge/Rovo-Agent-6554C0?style=flat-square)
 ![Prototype](https://img.shields.io/badge/Codegeist_2026-Prototype-087F72?style=flat-square)
 
-[Quick start](#quick-start) · [How it works](#how-it-works) · [Instalación en español](INICIO.md) · [Live checklist](docs/PITCH.md)
+[Quick start](#quick-start) · [How it works](#how-it-works) · [Instalación en español](INICIO.md) · [Live checklist](docs/PITCH.md) · [Delivery plan](docs/ROADMAP.md)
 
 
 </div>
@@ -48,7 +48,7 @@ The interactive setup verifies the code, runs Forge CLI 16.1.0 through npm, sign
 | Project → RelayMind | Load completed work for the current project. |
 | Issue → RelayMind | Inspect related tickets, open Rovo Coach, check dependencies and find guides. |
 
-**Try a handover.** Open a process and select **Start handover**. Interview the owner with Rovo and confirm saving the three sections. Select **Refresh draft → Review answers → Use answers in editor**. Choose a partner and save the approved guide. **Prepare Jira task** shows the assignment before you confirm. Record evidence only after an independent run.
+**Try a handover.** Open a process and select **Start handover**. Interview the owner with Rovo and confirm saving the answers and the generated operating guide. Select **Refresh draft → Review guide**. Compare the source responses with the proposed steps and select **Use guide in editor**. Correct any errors before approval. Choose a partner and save the approved guide. **Download guide only** exports the reviewed instructions without attached ticket lists or practice notes. **Prepare Jira task** shows the assignment before you confirm. Record evidence only after an independent run.
 
 The UI requires Forge. The only build output is the hosted Custom UI resource in `static/app`. Unit tests use isolated data from `tests/`. No sample tickets are bundled in the app.
 

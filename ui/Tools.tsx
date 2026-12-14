@@ -1,5 +1,6 @@
 import React, { useState } from "react";
 import { Sparkles, BookOpen, GitFork } from "lucide-react";
+import { guideHeadings } from "../src/model";
 import type { Plan, Area } from "../src/model";
 async function call<T extends object>(
   name: string,
@@ -48,7 +49,7 @@ export function Tools({ issue, area }: { issue: string; area: string }) {
             issue +
             ". Compare related completed work in " +
             issue.split("-")[0] +
-            " and interview me about this workflow one question at a time. Summarize my three answers and offer to save them with save-interview after I confirm.",
+            " and interview me about this workflow one question at a time. Write a step-by-step operating guide from my answers and offer to save both the answers and the guide with save-interview after I confirm.",
         });
         set(
           "Confirm saving in Rovo. Open the handover form and refresh your private draft.",
@@ -285,7 +286,7 @@ export function InterviewInbox({
   return (
     <aside className="my-4">
       <div className="flex flex-wrap items-center gap-3 justify-between">
-        <strong>Private Rovo draft</strong>
+        <strong>Private Rovo draft · 30 days</strong>
         <button
           className="btn"
           type="button"
@@ -304,19 +305,43 @@ export function InterviewInbox({
       {record && !state && (
         <>
           <button type="button" className="btn" onClick={() => show(!expanded)}>
-            {expanded ? "Hide draft" : "Review answers"}
+            {expanded
+              ? "Hide draft"
+              : record.guide
+                ? "Review guide"
+                : "Review answers"}
           </button>
           {expanded && (
             <>
-              {record.answers.map((a, i) => (
-                <p key={i} className="break-words whitespace-pre-wrap">
-                  <strong>{["Trigger", "Execution", "Recovery"][i]}</strong>
-                  <br />
-                  {a}
-                </p>
-              ))}
+              {record.guide && (
+                <section className="panel p-4 mt-4">
+                  <h3>Operating guide · Rovo draft</h3>
+                  <p>
+                    Check each instruction against the interview before using
+                    it.
+                  </p>
+                  {record.guide.map((s, i) => (
+                    <div key={i} className="mt-4">
+                      <strong>{guideHeadings[i]}</strong>
+                      <p className="break-words whitespace-pre-wrap">{s}</p>
+                    </div>
+                  ))}
+                </section>
+              )}
+              <details open={!record.guide} className="my-3">
+                <summary className="cursor-pointer font-semibold">
+                  Compare interview answers
+                </summary>
+                {record.answers.map((a, i) => (
+                  <p key={i} className="break-words whitespace-pre-wrap">
+                    <strong>{["Trigger", "Execution", "Recovery"][i]}</strong>
+                    <br />
+                    {a}
+                  </p>
+                ))}
+              </details>
               <p>
-                Use these answers to replace the form text and clear approval
+                Import this draft to replace the form text and clear approval
                 and practice evidence in the editor. The saved handover stays
                 unchanged until you save.
               </p>
@@ -324,14 +349,12 @@ export function InterviewInbox({
                 type="button"
                 className="primary"
                 onClick={() => {
-                  apply([...record.answers]);
+                  apply([...(record.guide ?? record.answers)]);
                   show(false);
-                  setState(
-                    "Answers loaded. Review and save the handover below.",
-                  );
+                  setState("Draft loaded. Review and save the handover below.");
                 }}
               >
-                Use answers in editor
+                {record.guide ? "Use guide in editor" : "Use answers in editor"}
               </button>
             </>
           )}

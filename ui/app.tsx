@@ -1,7 +1,7 @@
 import { InterviewInbox, Tools, Practice, Projects } from "./Tools";
 import { hasRunEvidence } from "../src/model";
 import { Drill } from "./Drill";
-import { guidePage } from "../src/model";
+import { guidePage, guideHeadings, guideText } from "../src/model";
 import { breakdown } from "../src/model";
 import React, { useState } from "react";
 import { createRoot } from "react-dom/client";
@@ -763,7 +763,21 @@ function App({ initial = "" }: { initial?: string }) {
                         }
                       >
                         <Download size={15} />
-                        Export Markdown
+                        Full record · includes tickets and notes
+                      </button>
+                    )}
+                    {saved?.approved && validDraft(saved) && (
+                      <button
+                        className="btn"
+                        onClick={() =>
+                          download(
+                            "operating-guide.txt",
+                            guideText(a.area, saved),
+                          )
+                        }
+                      >
+                        <Download size={15} />
+                        Download guide only
                       </button>
                     )}
                     {project && saved?.approved && (
@@ -780,7 +794,7 @@ function App({ initial = "" }: { initial?: string }) {
                       <h3>Create a Confluence page</h3>
                       <section className="panel p-4 mt-4 break-words">
                         <b>{guidePage("1", a, saved).title}</b>
-                        {questions.map((q, i) => (
+                        {guideHeadings.map((q, i) => (
                           <div key={q} className="mt-3">
                             <b>{q}</b>
                             <div className="whitespace-pre-wrap">

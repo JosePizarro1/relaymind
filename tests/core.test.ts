@@ -115,3 +115,17 @@ test("two assignments cannot trigger a false emergency", () => {
     }
   }
 });
+import { guideText } from "../src/model";
+test("guide-only export requires review and omits ticket list, partner and evidence", () => {
+  assert.throws(() => guideText(a.area, { ...plan, approved: false }));
+  const guide = guideText(a.area, plan);
+  for (const value of [a.area, ...plan.answers])
+    assert.ok(guide.includes(value));
+  for (const value of [
+    plan.backup.name,
+    plan.proof,
+    a.items[0].key,
+    a.items[0].summary,
+  ])
+    assert.ok(!guide.includes(value));
+});

@@ -278,6 +278,10 @@ test("Rovo drafts are private, source-checked and separate from approved plans",
   const { capture, run, deny } = await sandbox();
   const input = {
     issueKey: "OPS-2",
+    preparation: "Gather the settlement ID and gateway response.",
+    procedure:
+      "1. Check the ledger.\n2. Reconcile the total and verify the result.",
+    fallback: "Pause and escalate an ambiguous state to the lead.",
     trigger: example[0],
     execution: example[1],
     recovery: example[2],
@@ -289,6 +293,7 @@ test("Rovo drafts are private, source-checked and separate from approved plans",
   await assert.rejects(capture(input, {}));
   await assert.rejects(capture({ ...input, recovery: "" }, user));
   await assert.rejects(capture({ ...input, trigger: "a".repeat(1401) }, user));
+  await assert.rejects(capture({ ...input, procedure: "" }, user));
   assert.equal((await capture(input, user)).saved, true);
   assert.equal((await fetch("victim")).record, null);
   assert.equal(
@@ -297,6 +302,11 @@ test("Rovo drafts are private, source-checked and separate from approved plans",
   );
   const { record } = await fetch();
   assert.deepEqual(record.answers, example);
+  assert.deepEqual(record.guide, [
+    input.preparation,
+    input.procedure,
+    input.fallback,
+  ]);
   assert.equal(record.approved, undefined);
   assert.deepEqual((await run("scan")).plans, {});
   deny();

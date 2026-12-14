@@ -37,6 +37,9 @@ export async function captureInterview(
     trigger: string;
     execution: string;
     recovery: string;
+    preparation: string;
+    procedure: string;
+    fallback: string;
   },
   context: { accountId?: string },
 ) {
@@ -44,10 +47,16 @@ export async function captureInterview(
   const answers = [payload.trigger, payload.execution, payload.recovery];
   if (!validDraft({ answers }))
     throw Error("Provide three reviewed answers of 12–1400 characters each.");
+  const guide = [payload.preparation, payload.procedure, payload.fallback];
+  if (!validDraft({ answers: guide }))
+    throw Error(
+      "Provide three complete guide sections of 12–1400 characters each.",
+    );
   const { area, project, key } = await sourceGroup(payload.issueKey);
   const record: Interview = {
     issue: key,
     answers: answers.map((s) => s.trim()),
+    guide: guide.map((s) => s.trim()),
     savedAt: new Date().toISOString(),
   };
   await kvs.set(interviewKey(context.accountId, project, area), record, {

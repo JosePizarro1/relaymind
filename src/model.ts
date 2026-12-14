@@ -54,7 +54,25 @@ export function group(tickets: Ticket[]) {
   }).sort((a, b) => b.share - a.share || b.assigned - a.assigned);
 }
 export type Area = ReturnType<typeof group>[number];
-export type Interview = { issue: string; answers: string[]; savedAt: string };
+export const guideHeadings = [
+  "When to start and what you need",
+  "Procedure and success check",
+  "Recovery and escalation",
+];
+export function guideText(area: string, plan: Plan) {
+  if (!plan.approved || !validDraft(plan))
+    throw Error("Approve the guide before exporting.");
+  return [
+    area + " · Operating guide",
+    ...guideHeadings.map((name, i) => name + "\n" + plan.answers[i]),
+  ].join("\n\n");
+}
+export type Interview = {
+  guide?: string[];
+  issue: string;
+  answers: string[];
+  savedAt: string;
+};
 export function validDraft(p: Pick<Plan, "answers">) {
   return (
     p.answers.length === 3 &&
@@ -183,7 +201,7 @@ export function guidePage(spaceId: string, a: Area, p: Plan) {
     title: ("RelayMind · " + a.area + " · " + a.items[0].key).slice(0, 220),
     body: {
       representation: "storage",
-      value: questions
+      value: guideHeadings
         .map((q, i) => "<h2>" + q + "</h2><p>" + escape(p.answers[i]) + "</p>")
         .join(""),
     },
