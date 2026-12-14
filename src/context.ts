@@ -131,7 +131,34 @@ export async function dependencies(value: unknown, cloudId?: string) {
                 : typeof code === "string" && /^[a-zA-Z_]{3,45}$/.test(code)
                   ? code
                   : "query unavailable";
-        return fallback(reason);
+        const scopes = Array.from(
+          new Set(msg.match(/read:[a-z0-9:-]{3,65}/g) || []),
+        ).slice(0, 4);
+        const hint = /organi[sz]ation|orgId/i.test(msg)
+          ? "organization context"
+          : /not allowed|allowlist|whitelist|not enrolled/i.test(msg)
+            ? "app availability"
+            : /user lacks|user does not have/i.test(msg)
+              ? "viewer access"
+              : /not enabled|disabled/i.test(msg)
+                ? "disabled"
+                : /product access/i.test(msg)
+                  ? "product access"
+                  : "";
+        return fallback(
+          [
+            reason,
+            hint,
+            ...scopes,
+            typeof code === "string" &&
+            /^[a-zA-Z_]{3,45}$/.test(code) &&
+            code !== reason
+              ? code
+              : "",
+          ]
+            .filter(Boolean)
+            .join(" · "),
+        );
       }
       const items = edges
         .flatMap((e) =>

@@ -337,6 +337,46 @@ resolver.define("save", async ({ payload, context }) => {
 resolver.define("publish", ({ payload, context }) =>
   publishPlan(payload, context.accountId),
 );
+import { draftPage } from "./model";
+resolver.define("spaces", async () => {
+  const cql = "type = space";
+  const res = await api
+    .asUser()
+    .requestConfluence(route`/wiki/rest/api/search?cql=${cql}&limit=100`);
+  if (!res.ok) throw Error("Cannot list spaces");
+  const { results } = await res.json();
+  return {
+    items: results.flatMap((r: any) =>
+      /^\d+$/.test(r.space?.id)
+        ? [
+            {
+              id: String(r.space.id),
+              name: r.space.name || r.title,
+              key: r.space.key,
+            },
+          ]
+        : [],
+    ),
+  };
+});
+resolver.define("createDraft", async ({ payload, context }) => {
+  if (payload.confirm !== true) throw Error("Confirm draft creation.");
+  const record = await kvs.get<Interview>(
+    interviewKey(context.accountId, payload.project, payload.area),
+  );
+  if (
+    !record?.guide ||
+    record.savedAt !== payload.savedAt ||
+    JSON.stringify(record.guide) !== JSON.stringify(payload.guide)
+  )
+    throw Error("Reload and review the latest guide.");
+  const source = await sourceGroup(record.issue);
+  if (source.project !== payload.project || source.area !== payload.area)
+    throw Error("Source group changed.");
+  const page = draftPage(payload.spaceId, record);
+  return writePage(page, context.accountId);
+});
+
 export const handler = resolver.getDefinitions();
 export async function inspectProject(payload: { projectKey: string }) {
   const areas = group(await load(projectKey(payload.projectKey)));
@@ -381,17 +421,48 @@ async function publishPlan(payload: any, account?: string) {
     throw Error(
       "The guide changed. Reload Jira and review the updated version before publishing.",
     );
-  const res = await api.asUser().requestConfluence(route`/wiki/api/v2/pages`, {
-    method: "POST",
-    headers: { "Content-Type": "application/json", Accept: "application/json" },
-    body: JSON.stringify(page),
+  return writePage(page, account);
+}
+async function writePage(page: ReturnType<typeof guidePage>, account?: string) {
+  if (!account) throw Error("Authentication required.");
+  const receipt =
+    "page-" +
+    createHash("sha256")
+      .update(JSON.stringify([account, page]))
+      .digest("hex");
+  const old = await kvs.get<string>(receipt);
+  if (old === "pending")
+    throw Error("This request is pending. Check Confluence.");
+  if (old) return old;
+  await kvs.set(receipt, "pending", {
+    keyPolicy: "FAIL_IF_EXISTS",
+    ttl: { unit: "MINUTES", value: 10 },
   });
-  if (!res.ok)
+  const res = await api
+    .asUser()
+    .requestConfluence(route`/wiki/api/v2/pages`, {
+      method: "POST",
+      headers: {
+        "Content-Type": "application/json",
+        Accept: "application/json",
+      },
+      body: JSON.stringify(page),
+    });
+  if (!res.ok) {
+    if (res.status < 500) await kvs.delete(receipt);
     throw Error(
-      "Confluence " +
-        res.status +
-        ": check space access, app installation and duplicate titles.",
+      "Confluence " + res.status + ". Check space access and duplicate titles.",
     );
+  }
   const result = await res.json();
+  if (
+    !/^\d+$/.test(result.id) ||
+    result.status !== page.status ||
+    String(result.spaceId) !== page.spaceId
+  )
+    throw Error("Unexpected response. Check Confluence before retrying.");
+  await kvs.set(receipt, String(result.id), {
+    ttl: { unit: "DAYS", value: 1 },
+  });
   return String(result.id);
 }

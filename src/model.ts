@@ -189,6 +189,34 @@ export function documentText(a: Area, p: Plan) {
 export function guidePage(spaceId: string, a: Area, p: Plan) {
   if (!/^\d{1,20}$/.test(spaceId) || !p?.approved || !validDraft(p))
     throw Error("Reviewed guide and numeric space ID required.");
+  return buildPage(
+    spaceId,
+    "current",
+    ("RelayMind · " + a.area + " · " + a.items[0].key).slice(0, 220),
+    p.answers,
+  );
+}
+export function draftPage(spaceId: string, record: Interview) {
+  if (
+    typeof spaceId !== "string" ||
+    !/^\d{1,20}$/.test(spaceId) ||
+    !record.guide ||
+    !validDraft({ answers: record.guide })
+  )
+    throw Error("A guide and numeric space ID are required.");
+  return buildPage(
+    spaceId,
+    "draft",
+    "RelayMind · Draft · " + record.issue,
+    record.guide,
+  );
+}
+function buildPage(
+  spaceId: string,
+  status: "draft" | "current",
+  title: string,
+  answers: string[],
+) {
   const escape = (s: string) =>
     s
       .replaceAll("&", "&amp;")
@@ -197,12 +225,12 @@ export function guidePage(spaceId: string, a: Area, p: Plan) {
       .replaceAll("\n", "<br/>");
   return {
     spaceId,
-    status: "current",
-    title: ("RelayMind · " + a.area + " · " + a.items[0].key).slice(0, 220),
+    status,
+    title,
     body: {
       representation: "storage",
       value: guideHeadings
-        .map((q, i) => "<h2>" + q + "</h2><p>" + escape(p.answers[i]) + "</p>")
+        .map((q, i) => "<h2>" + q + "</h2><p>" + escape(answers[i]) + "</p>")
         .join(""),
     },
   };

@@ -392,6 +392,12 @@ export function InterviewInbox({
                       <p className="break-words whitespace-pre-wrap">{s}</p>
                     </div>
                   ))}
+                  <ConfluenceDraft
+                    project={project}
+                    area={area}
+                    record={record}
+                    key={record.savedAt}
+                  />
                 </section>
               )}
               <details open={!record.guide} className="my-3">
@@ -427,5 +433,159 @@ export function InterviewInbox({
         </>
       )}
     </aside>
+  );
+}
+export function SpacePicker({
+  value,
+  onChange,
+}: {
+  value: string;
+  onChange: (id: string) => void;
+}) {
+  const [spaces, set] = useState<{ name: string; id: string; key: string }[]>(
+    [],
+  );
+  React.useEffect(() => {
+    call<{ items: typeof spaces }>("spaces", {})
+      .then((r) => set(r.items))
+      .catch(() => set([]));
+  }, []);
+  return (
+    <>
+      {spaces.length > 0 && (
+        <label>
+          Confluence destination
+          <select
+            className="w-full"
+            value={spaces.some((s) => s.id === value) ? value : ""}
+            onChange={(e) => onChange(e.target.value)}
+          >
+            <option value="">Choose a space</option>
+            {spaces.map((s) => (
+              <option key={s.id} value={s.id}>
+                {s.name} ({s.key})
+              </option>
+            ))}
+          </select>
+        </label>
+      )}
+      <label>
+        Confluence space ID
+        <input
+          className="w-full"
+          placeholder="Numeric space ID"
+          value={value}
+          onChange={(e) => onChange(e.target.value.trim())}
+        />
+      </label>
+    </>
+  );
+}
+export function PageLink({
+  id,
+  draft = false,
+}: {
+  id: string;
+  draft?: boolean;
+}) {
+  const [failed, set] = useState(false);
+  return (
+    <button
+      className="btn"
+      type="button"
+      onClick={async () => {
+        try {
+          await (
+            await import("@forge/bridge")
+          ).router.open(
+            draft
+              ? "/wiki/pages/resumedraft.action?draftId=" + id
+              : "/wiki/pages/viewpage.action?pageId=" + id,
+          );
+        } catch {
+          set(true);
+        }
+      }}
+    >
+      {failed
+        ? "Open Confluence manually"
+        : draft
+          ? "Open Confluence draft"
+          : "Open published page"}{" "}
+      · {id} ↗
+    </button>
+  );
+}
+function ConfluenceDraft({
+  project,
+  area,
+  record,
+}: {
+  project: string;
+  area: string;
+  record: Interview;
+}) {
+  const [show, toggle] = useState(false),
+    [space, choose] = useState(""),
+    [page, created] = useState(""),
+    [message, set] = useState(""),
+    [busy, wait] = useState(false);
+  async function send() {
+    wait(true);
+    set("");
+    try {
+      const { invoke } = await import("@forge/bridge");
+      const result = await invoke<string>("createDraft", {
+        project,
+        area,
+        spaceId: space,
+        guide: record.guide,
+        savedAt: record.savedAt,
+        confirm: true,
+      });
+      created(typeof result === "string" ? result : result.body);
+    } catch (e) {
+      set(
+        "Unable to confirm creation. Check your Confluence drafts before retrying. " +
+          String(e),
+      );
+    } finally {
+      wait(false);
+    }
+  }
+  if (page) return <PageLink id={page} draft />;
+  if (!show)
+    return (
+      <button type="button" className="btn mt-3" onClick={() => toggle(true)}>
+        Prepare Confluence draft
+      </button>
+    );
+  return (
+    <section className="mt-3">
+      <strong>RelayMind · Draft · {record.issue}</strong>
+      <p>
+        Create an unpublished copy of the three guide sections above. Interview
+        notes stay in RelayMind. The Confluence copy has its own retention.
+        Publishing a saved handover creates a separate page.
+      </p>
+      <SpacePicker value={space} onChange={choose} />
+      <button
+        type="button"
+        className="primary"
+        disabled={busy || !/^\d{1,20}$/.test(space)}
+        onClick={send}
+      >
+        Create unpublished draft
+      </button>
+      <button
+        type="button"
+        className="btn"
+        disabled={busy}
+        onClick={() => toggle(false)}
+      >
+        Cancel
+      </button>
+      {message && <p role="alert">{message}</p>}
+    </section>
   );
 }

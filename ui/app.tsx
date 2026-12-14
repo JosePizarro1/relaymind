@@ -1,3 +1,4 @@
+import { SpacePicker, PageLink } from "./Tools";
 import { InterviewInbox, Tools, Practice, Projects } from "./Tools";
 import { hasRunEvidence } from "../src/model";
 import { Drill } from "./Drill";
@@ -89,6 +90,7 @@ function App({ initial = "" }: { initial?: string }) {
     if (initial) void scan();
   }, []);
 
+  const [published, pageCreated] = useState("");
   const [publish, setPublish] = useState(false),
     [space, setSpace] = useState("");
   const [tickets, setTickets] = useState<Ticket[]>([]),
@@ -133,6 +135,8 @@ function App({ initial = "" }: { initial?: string }) {
     : [];
   function go(i: number) {
     setPublish(false);
+    pageCreated("");
+    setSpace("");
     setPage(i);
     setSecond("");
     setChosen("");
@@ -144,6 +148,8 @@ function App({ initial = "" }: { initial?: string }) {
   }
   function open(x: Area) {
     setPublish(false);
+    pageCreated("");
+    setSpace("");
     setChosen(x.id);
     setDraft(undefined);
     setMsg("");
@@ -188,6 +194,7 @@ function App({ initial = "" }: { initial?: string }) {
         title: guidePage(space.trim(), a, saved).title,
         answers: saved.answers,
       });
+      pageCreated(typeof res === "string" ? res : res.body);
       setMsg(
         "Published Confluence page " +
           (typeof res === "string" ? res : res.body),
@@ -432,6 +439,9 @@ function App({ initial = "" }: { initial?: string }) {
         {msg && (
           <div role="status" className="panel p-4 mb-4">
             {msg}
+            {published && msg.startsWith("Published Confluence") && (
+              <PageLink id={published} />
+            )}
           </div>
         )}
         {a ? (
@@ -809,15 +819,7 @@ function App({ initial = "" }: { initial?: string }) {
                         ticket descriptions stay out. Check permissions and
                         remove sensitive information first.
                       </p>
-                      <label>
-                        Confluence space ID
-                        <input
-                          className="w-full"
-                          placeholder="Numeric space ID"
-                          value={space}
-                          onChange={(e) => setSpace(e.target.value)}
-                        />
-                      </label>
+                      <SpacePicker value={space} onChange={setSpace} />
                       <button
                         disabled={busy || !/^\d{1,20}$/.test(space.trim())}
                         onClick={postGuide}

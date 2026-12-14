@@ -139,7 +139,10 @@ async function sandbox(paged = false, training = false, graphDown = false) {
               }),
             };
           writes.push({ url, options });
-          return { ok: true, json: async () => ({ id: "543" }) };
+          return {
+            ok: true,
+            json: async () => ({ id: "543", ...JSON.parse(options.body) }),
+          };
         },
       }),
     },
@@ -353,4 +356,44 @@ test("Graph responds directly with a site-scoped Jira issue ARI", async () => {
   const r = await run("dependencies", { issue: "OPS-2" });
   assert.equal(r.source, "Teamwork Graph");
   assert.match(r.items[0], /^ari:cloud:jira:[^:]+:issue\/[0-9]+$/);
+});
+
+test("Confluence draft checks user, exact review and source, excludes interview notes and deduplicates", async () => {
+  const { run, writes, capture, deny } = await sandbox();
+  const input = {
+    issueKey: "OPS-2",
+    trigger: "Private trigger details",
+    execution: "Private interview notes",
+    recovery: "Private recovery notes",
+    preparation: example[0],
+    procedure: example[1],
+    fallback: example[2],
+  };
+  await capture(input, { accountId: "jose-test" });
+  const { record } = await run("latestInterview", { area: "Orders" });
+  const args = {
+    area: "Orders",
+    savedAt: record.savedAt,
+    guide: record.guide,
+    spaceId: "123",
+    confirm: true,
+  };
+  for (const mod of [
+    { confirm: false },
+    { guide: [] },
+    { savedAt: "old" },
+    { spaceId: "x" },
+  ])
+    await assert.rejects(run("createDraft", { ...args, ...mod }));
+  await assert.rejects(run("createDraft", args, "other"));
+  assert.equal(writes.length, 0);
+  assert.equal(await run("createDraft", args), "543");
+  assert.equal(await run("createDraft", args), "543");
+  assert.equal(writes.length, 1);
+  const page = JSON.parse(writes[0].options.body);
+  assert.equal(page.status, "draft");
+  assert.ok(!page.body.value.includes("Private"));
+  assert.ok(page.body.value.includes(example[0]));
+  deny();
+  await assert.rejects(run("createDraft", args));
 });
