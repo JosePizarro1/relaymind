@@ -86,6 +86,26 @@ function download(name: string, text: string) {
   el.click();
   setTimeout(() => URL.revokeObjectURL(url), 3000);
 }
+function Contours() {
+  return (
+    <svg
+      className="contours"
+      aria-hidden="true"
+      viewBox="0 0 800 320"
+      preserveAspectRatio="none"
+    >
+      {Array.from({ length: 32 }, (_, i) => (
+        <path
+          key={i}
+          d={`M -10 ${245 + i * 5} C 275 ${460 - i * 4}, 305 ${-125 + i * 12}, 585 ${100 + i * 6} S 795 ${100 - i * 7}, 860 ${-35 + i * 6}`}
+          fill="none"
+          stroke="currentColor"
+          strokeWidth="1"
+        />
+      ))}
+    </svg>
+  );
+}
 function App({ initial = "" }: { initial?: string }) {
   const [welcome, setWelcome] = useState(true);
   React.useEffect(() => {
@@ -374,6 +394,7 @@ function App({ initial = "" }: { initial?: string }) {
         {monitor}
         <div className="panel launch">
           <div className="launch-intro">
+            <Contours />
             <div className="flex items-center gap-3 mb-6">
               <span className="logo">
                 <Orbit size={24} />
@@ -442,7 +463,7 @@ function App({ initial = "" }: { initial?: string }) {
   )[0];
   return (
     <>
-      <header>
+      <header className="mast">
         <div className="wrap flex items-center justify-between flex-wrap gap-3">
           <div className="flex items-center gap-2 text-xl font-bold tracking-tight">
             <span className="logo">
@@ -450,7 +471,7 @@ function App({ initial = "" }: { initial?: string }) {
             </span>
             RelayMind
           </div>
-          <nav>
+          <nav aria-label="RelayMind views">
             {tabs.map((t, i) => {
               const Icon = icons[i];
               return (
@@ -472,7 +493,7 @@ function App({ initial = "" }: { initial?: string }) {
           </button>
         </div>
       </header>
-      <main className="wrap">
+      <main className="wrap workspace">
         <div className="project-strip flex flex-wrap gap-3 items-center mb-6">
           <span className="eyebrow">
             <span className="dot" /> JIRA · {project}
@@ -517,7 +538,7 @@ function App({ initial = "" }: { initial?: string }) {
             </button>
           )}
         </div>
-        {monitor}
+        {page !== 0 && monitor}
         {msg && (
           <div role="status" className="panel p-4 mb-4">
             {msg}
@@ -534,8 +555,14 @@ function App({ initial = "" }: { initial?: string }) {
             >
               <ArrowLeft size={16} /> Back to {draft ? "process" : tabs[page]}
             </button>
-            <div className="flex items-center gap-4 flex-wrap">
-              <h1>{a.area}</h1>
+            <div className="chapter">
+              <Contours />
+              <div>
+                <span className="eyebrow">
+                  {draft ? "Guide editor" : "Process evidence"}
+                </span>
+                <h1>{a.area}</h1>
+              </div>
               {score(a, saved)}
             </div>
             {draft ? (
@@ -930,7 +957,7 @@ function App({ initial = "" }: { initial?: string }) {
           </>
         ) : page === 0 ? (
           <>
-            <div className="flex justify-between items-center gap-4 flex-wrap">
+            <div className="overview-title flex justify-between items-center gap-4 flex-wrap">
               <div>
                 <h1>Continuity overview</h1>
                 <p>
@@ -946,106 +973,116 @@ function App({ initial = "" }: { initial?: string }) {
                 Simulate absence
               </button>
             </div>
-            <div className="grid grid-cols-2 lg:grid-cols-4 gap-4 my-6">
-              {[Workflow, Users, TriangleAlert, ShieldCheck].map((Icon, i) => (
-                <button
-                  key={i}
-                  className="panel stat"
-                  aria-pressed={
-                    i === 1
-                      ? filter === "Single"
-                      : i === 2
-                        ? filter === "Critical"
-                        : undefined
-                  }
-                  onClick={() => {
-                    if (
-                      (i === 1 && filter === "Single") ||
-                      (i === 2 && filter === "Critical")
-                    ) {
-                      setFilter("");
-                      return;
-                    }
-                    go([1, 0, 0, 3][i]);
-                    setFilter(["", "Single", "Critical", ""][i]);
-                  }}
-                >
-                  <span className={"tile t" + i}>
-                    <Icon size={20} />
-                  </span>
-                  <span>
-                    <small>
-                      {
-                        [
-                          "Processes",
-                          "Single assignee",
-                          "Critical risk",
-                          "Practiced",
-                        ][i]
-                      }
-                    </small>
-                    <strong>
-                      {
-                        [
-                          areas.length,
-                          leadStat,
-                          critical.length,
-                          ready + " / " + areas.length,
-                        ][i]
-                      }
-                    </strong>
-                  </span>
-                </button>
-              ))}
-            </div>
-            <section className="hero">
-              <div className="relative z-10">
-                <div className="eyebrow">
-                  {critical.length ? "PRIORITY HANDOVER" : "REVIEW COVERAGE"}
-                </div>
-                <h2>{selected.area}</h2>
-                <p>
-                  {selected.lead
-                    ? selected.lead.name +
-                      " was assigned " +
-                      selected.ranked[0].count +
-                      " of " +
-                      selected.assigned +
-                      " tickets with an assignee."
-                    : "Review unassigned work."}{" "}
-                  {selected.ranked.length === 1 ? "Who can step in?" : ""}
-                </p>
-                <button onClick={() => open(selected)}>
-                  Review evidence <ArrowRight size={16} />
-                </button>
-              </div>
-              <div className="distribution">
-                <div className="eyebrow">Assignment share</div>
-                {selected.ranked.slice(0, 3).map(({ person, count }) => (
-                  <div className="distribution-row" key={person.id}>
-                    <span title={person.name}>{person.name}</span>
-                    <div className="track">
-                      <i
-                        style={{
-                          width: (100 * count) / selected.assigned + "%",
-                        }}
-                      />
+            <div className={"spotlight" + (monitor ? " with-watch" : "")}>
+              {monitor}{" "}
+              <div className="spotlight-main">
+                <section className="hero">
+                  <Contours />
+                  <div className="relative z-10">
+                    <div className="eyebrow">
+                      {critical.length
+                        ? "PRIORITY HANDOVER"
+                        : "REVIEW COVERAGE"}
                     </div>
-                    <b>{Math.round((100 * count) / selected.assigned)}%</b>
+                    <h2>{selected.area}</h2>
+                    <p>
+                      {selected.lead
+                        ? selected.lead.name +
+                          " was assigned " +
+                          selected.ranked[0].count +
+                          " of " +
+                          selected.assigned +
+                          " tickets with an assignee."
+                        : "Review unassigned work."}{" "}
+                      {selected.ranked.length === 1 ? "Who can step in?" : ""}
+                    </p>
+                    <button onClick={() => open(selected)}>
+                      Review evidence <ArrowRight size={16} />
+                    </button>
                   </div>
-                ))}
-                {selected.ranked.length > 3 && (
-                  <small>Top 3 of {selected.ranked.length} assignees</small>
-                )}
-                {!selected.assigned && (
-                  <p>No assigned tickets in this sample.</p>
-                )}
-                <small>
-                  {selected.items.length - selected.assigned} unassigned ·
-                  excluded from shares
-                </small>
+                  <div className="distribution">
+                    <div className="eyebrow">Assignment share</div>
+                    {selected.ranked.slice(0, 3).map(({ person, count }) => (
+                      <div className="distribution-row" key={person.id}>
+                        <span title={person.name}>{person.name}</span>
+                        <div className="track">
+                          <i
+                            style={{
+                              width: (100 * count) / selected.assigned + "%",
+                            }}
+                          />
+                        </div>
+                        <b>{Math.round((100 * count) / selected.assigned)}%</b>
+                      </div>
+                    ))}
+                    {selected.ranked.length > 3 && (
+                      <small>Top 3 of {selected.ranked.length} assignees</small>
+                    )}
+                    {!selected.assigned && (
+                      <p>No assigned tickets in this sample.</p>
+                    )}
+                    <small>
+                      {selected.items.length - selected.assigned} unassigned ·
+                      excluded from shares
+                    </small>
+                  </div>
+                </section>
+                <div className="metrics">
+                  {[Workflow, Users, TriangleAlert, ShieldCheck].map(
+                    (Icon, i) => (
+                      <button
+                        key={i}
+                        className="panel stat"
+                        aria-pressed={
+                          i === 1
+                            ? filter === "Single"
+                            : i === 2
+                              ? filter === "Critical"
+                              : undefined
+                        }
+                        onClick={() => {
+                          if (
+                            (i === 1 && filter === "Single") ||
+                            (i === 2 && filter === "Critical")
+                          ) {
+                            setFilter("");
+                            return;
+                          }
+                          go([1, 0, 0, 3][i]);
+                          setFilter(["", "Single", "Critical", ""][i]);
+                        }}
+                      >
+                        <span className={"tile t" + i}>
+                          <Icon size={20} />
+                        </span>
+                        <span>
+                          <small>
+                            {
+                              [
+                                "Processes",
+                                "Single assignee",
+                                "Critical risk",
+                                "Practiced",
+                              ][i]
+                            }
+                          </small>
+                          <strong>
+                            {
+                              [
+                                areas.length,
+                                leadStat,
+                                critical.length,
+                                ready + " / " + areas.length,
+                              ][i]
+                            }
+                          </strong>
+                        </span>
+                      </button>
+                    ),
+                  )}
+                </div>
               </div>
-            </section>
+            </div>{" "}
             <div className="flex flex-wrap gap-3 items-center mt-7 mb-4">
               <h2 className="mr-auto">Process risks</h2>
               {(filter || term) && (
@@ -1103,11 +1140,20 @@ function App({ initial = "" }: { initial?: string }) {
           </>
         ) : page === 3 ? (
           <>
-            <h1>Handovers</h1>
-            <p className="mb-6">
-              Private practice records. Open a process to review, edit or export
-              its guide.
-            </p>
+            <div className="chapter">
+              <Contours />
+              <div>
+                <span className="eyebrow">Knowledge transfer</span>
+                <h1>Handovers</h1>
+                <p>
+                  Private practice records. Open a process to review, edit or
+                  export its guide.
+                </p>
+              </div>
+              <button className="primary" onClick={() => go(0)}>
+                Choose a process <ArrowRight size={16} />
+              </button>
+            </div>
             <div className="handover-list">
               {areas
                 .filter((x) => plans[x.id])
@@ -1165,9 +1211,6 @@ function App({ initial = "" }: { initial?: string }) {
                 </p>
               </div>
             )}
-            <button className="primary mt-5" onClick={() => go(0)}>
-              Choose a process
-            </button>
           </>
         ) : (
           <>
@@ -1184,15 +1227,30 @@ function App({ initial = "" }: { initial?: string }) {
               />
             ) : (
               <>
-                <h1>
-                  {page === 1 ? "Knowledge map" : "What if someone is away?"}
-                </h1>
-                {page === 2 && (
-                  <p>
-                    Select one or two people to see which processes would lose
-                    coverage.
-                  </p>
-                )}
+                <div className="chapter">
+                  <Contours />
+                  <div>
+                    <span className="eyebrow">
+                      {page === 2 ? "Absence scenario" : "Team coverage"}
+                    </span>
+                    <h1>
+                      {page === 1
+                        ? "Knowledge map"
+                        : "What if someone is away?"}
+                    </h1>
+                    {page === 2 && (
+                      <p>
+                        Select one or two people to see which processes would
+                        lose coverage.
+                      </p>
+                    )}
+                  </div>
+                  {page === 2 && (
+                    <span className="scenario-tag">
+                      <FlaskConical size={16} /> Jira stays unchanged
+                    </span>
+                  )}
+                </div>
                 {person ? (
                   <Coverage
                     key={JSON.stringify([

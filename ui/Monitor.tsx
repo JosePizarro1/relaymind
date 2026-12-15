@@ -82,9 +82,7 @@ export function Monitor({
         <b>
           <Bell size={15} /> Monitoring
         </b>
-        <small>
-          Hourly checks & Jira events · Up to 100 completed tickets per project
-        </small>
+        <small>Hourly checks & Jira events</small>
       </div>
       {projects.map((p) => {
         const state = states[p];
@@ -98,12 +96,15 @@ export function Monitor({
             >
               {p}
             </button>
-            <span className="muted">
+            <span
+              className="muted"
+              title="Completed tickets and background check status"
+            >
               {state === null
                 ? "Unavailable · check access"
                 : !state
                   ? "Checking…"
-                  : state.count + " tickets · Background: " + state.background}
+                  : state.count + " tickets · " + state.background}
             </span>
             {state && state.alerts.length > 0 ? (
               <details>
@@ -117,15 +118,18 @@ export function Monitor({
                       disabled={busy}
                       onClick={() => select(p, s.id)}
                     >
-                      <b>{s.area}</b> · {s.kind} · {s.assigned} assigned
-                      {s.assigned < 5 ? " · Limited sample" : ""}
+                      <b>{s.area}</b>
+                      <small>
+                        {s.kind} · {s.assigned} assigned
+                        {s.assigned < 5 ? " · Limited sample" : ""}
+                      </small>
                     </button>
                   ))}
                   <button
                     disabled={busy || reading}
                     onClick={() => dismiss(p, state)}
                   >
-                    Mark displayed alerts as read
+                    Mark all shown as read
                   </button>
                 </div>
               </details>
