@@ -2,7 +2,7 @@ import React, { useState } from "react";
 import { Sparkles, BookOpen, GitFork } from "lucide-react";
 import { guideHeadings } from "../src/model";
 import type { Plan, Area } from "../src/model";
-async function call<T extends object>(
+export async function call<T extends object>(
   name: string,
   args: Record<string, unknown>,
 ) {

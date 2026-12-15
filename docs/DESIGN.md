@@ -39,3 +39,11 @@ The save action uses the authenticated Jira viewer when Forge omits the account 
 Dependency lookups use the Jira issue ARI including site and numeric issue ID. Jira blocking links are a labeled fallback if the Graph request fails or omits known links. Confluence needs a separate connection on the same site.
 
 An interview guide can also be copied to Confluence as an unpublished draft after review of the exact source version. The copy follows Confluence retention. It contains the source key and the three guide sections. Publishing an approved handover creates a separate current page. The editor never promotes an unreviewed interview directly to a published page. Successful identical requests from the same user reuse the page ID for one day. Check Confluence before retrying an uncertain write.
+
+## Project monitoring
+
+Scan a project and choose **Monitor** to add it to a private list of up to five projects. The global page opens the most recently added accessible project automatically. A project page uses its Jira context first. Use the × next to a project to stop monitoring it, including when access has been revoked.
+
+Jira issue create, update and delete events request a background check. Checks within one minute of a successful check are skipped. An hourly sweep covers up to 25 subscriptions per invocation and resumes from a cursor on larger installations. The Forge app reads up to 100 recently updated completed issues. Its two-day cache contains hashed risk identifiers and operational metadata. The cache does not contain names, ticket text or guides. A resolved risk that recurs between visits can become unread again if both transitions are observed.
+
+The monitoring panel refreshes on opening, returning to the tab and every three minutes while visible. It reads Jira again as the viewer and applies that viewer's private plans. Critical scores and single-assignee processes without a confirmed backup appear as in-app alerts. Limited samples are labeled. Marking an alert read does not verify a backup or edit Jira. The main analysis remains a snapshot until the project is opened or refreshed. No email or chat messages are sent.

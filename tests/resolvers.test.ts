@@ -22,7 +22,9 @@ async function sandbox(
   const db = new Map(),
     actions: Record<string, Function> = {},
     writes: any[] = [];
-  let denied = false;
+  let denied = false,
+    backgroundEmpty = false,
+    checks = 0;
   const mock: any = {
     "@forge/resolver": class {
       define(name: string, fn: Function) {
@@ -33,7 +35,26 @@ async function sandbox(
       }
     },
     "@forge/kvs": {
+      WhereConditions: { beginsWith: (v: string) => v },
       kvs: {
+        query: () => {
+          let prefix = "";
+          const list = () =>
+            Array.from(db, ([key, value]) => ({ key, value })).filter((x) =>
+              x.key.startsWith(prefix),
+            );
+          return {
+            where(_: string, v: string) {
+              prefix = v;
+              return this;
+            },
+            limit() {
+              return this;
+            },
+            getOne: () => list()[0],
+            getMany: () => ({ results: list() }),
+          };
+        },
         get: (key: string) => db.get(key),
         set: (key: string, v: unknown) => db.set(key, v),
         delete: (key: string) => db.delete(key),
@@ -41,6 +62,14 @@ async function sandbox(
     },
     "@forge/api": {
       route: String.raw,
+      asApp: () => ({
+        requestJira: async (url: string) => {
+          checks++;
+          if (backgroundEmpty)
+            return { ok: true, json: async () => ({ issues: [] }) };
+          return mock["@forge/api"].asUser().requestJira(url);
+        },
+      }),
       asUser: () => ({
         requestTeamworkGraph: async (_q: string, args: any) =>
           respond
@@ -220,6 +249,12 @@ async function sandbox(
     run,
     writes,
     deny: () => (denied = true),
+    scheduled: mod.exports.monitorProjects,
+    event: mod.exports.issueChanged,
+    checks: () => checks,
+    clear: (v: boolean) => {
+      backgroundEmpty = v;
+    },
     capture: mod.exports.captureInterview,
     coach: mod.exports.inspectProject,
     readCase: mod.exports.readCase,
@@ -608,4 +643,57 @@ test("validation errors do not imply a schema defect or trigger retries", async 
   const r = await run("dependencies", { issue: "OPS-2" });
   assert.equal(calls, 1);
   assert.equal(r.reason, "Graph validation failed");
+});
+
+test("Monitoring is private, requires visible work and allows removal after access loss", async () => {
+  const { run, deny } = await sandbox();
+  await run("watch", { enabled: true });
+  assert.deepEqual((await run("watches")).projects, ["OPS"]);
+  assert.deepEqual((await run("watches", {}, "other")).projects, []);
+  await assert.rejects(run("monitorStatus", {}, "other"), /not watched/);
+  await assert.rejects(run("watches", {}, ""), /Sign in/);
+  deny();
+  await assert.rejects(run("monitorStatus"), /403/);
+  await assert.rejects(run("watch", { enabled: true, project: "XYZ" }), /403/);
+  await run("watch", { enabled: false });
+  assert.deepEqual((await run("watches")).projects, []);
+});
+test("Reviewed coverage gaps reappear after resolution and recurrence while away", async () => {
+  const { run, scheduled, clear } = await sandbox();
+  await run("watch", { enabled: true });
+  const first = await run("monitorStatus");
+  assert.equal(first.alerts[0].kind, "Single assignee");
+  assert.equal(first.alerts[0].assigned, 1);
+  await run("monitorStatus", { review: [first.alerts[0].token] });
+  await scheduled();
+  assert.equal((await run("monitorStatus")).alerts.length, 0);
+  clear(true);
+  await scheduled();
+  await new Promise((resolve) => setTimeout(resolve, 5));
+  clear(false);
+  await scheduled();
+  assert.equal((await run("monitorStatus")).alerts.length, 1);
+});
+test("Events ignore unwatched projects, throttle repeats and respect unsubscribe", async () => {
+  const { run, checks, event, scheduled } = await sandbox();
+  await event({ issue: { key: "OPS-1" } });
+  assert.equal(checks(), 0);
+  await run("watch", { enabled: true });
+  await event({ issue: { key: "OPS-2" } });
+  await event({ issue: { key: "OTHER-2" } });
+  assert.equal(checks(), 1);
+  await run("watch", { enabled: false });
+  await scheduled();
+  assert.equal(checks(), 1);
+});
+test("Monitoring validates projects, avoids duplicates and caps subscriptions", async () => {
+  const { run } = await sandbox();
+  for (const project of ["AA", "BB", "CC", "DD", "EE", "EE"])
+    await run("watch", { project, enabled: true });
+  assert.equal((await run("watches")).projects.length, 5);
+  await assert.rejects(run("watch", { project: "FF", enabled: true }), /five/);
+  await assert.rejects(
+    run("watch", { project: "AA OR BB", enabled: true }),
+    /project key/,
+  );
 });

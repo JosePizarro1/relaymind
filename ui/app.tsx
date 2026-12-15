@@ -1,3 +1,5 @@
+import { Monitor } from "./Monitor";
+import { call } from "./Tools";
 import { Knowledge } from "./Knowledge";
 import { Coverage } from "./Coverage";
 import { SpacePicker, PageLink } from "./Tools";
@@ -87,9 +89,46 @@ function download(name: string, text: string) {
 function App({ initial = "" }: { initial?: string }) {
   const [welcome, setWelcome] = useState(true);
   React.useEffect(() => {
-    if (initial) void scan();
+    void start();
+    async function start() {
+      setBusy(true);
+      let projects: string[] = [];
+      try {
+        projects = (await call<{ projects: string[] }>("watches", {})).projects;
+        setWatched(projects);
+      } catch {
+        setMsg("Monitoring preferences unavailable. You can still scan Jira.");
+      }
+      if (initial) await scan(initial);
+      else
+        for (const key of projects) {
+          if (await scan(key)) break;
+        }
+      setBusy(false);
+      loaded(true);
+    }
   }, []);
 
+  const [initialized, loaded] = useState(false);
+  const [watched, setWatched] = useState<string[]>([]);
+  const [revision, revise] = useState(0);
+  async function watch(key: string, enabled: boolean) {
+    setBusy(true);
+    setMsg("");
+    try {
+      const data = await call<{ projects: string[] }>("watch", {
+        project: key,
+        enabled,
+      });
+      setWatched(data.projects);
+    } catch {
+      setMsg(
+        "Monitoring could not be updated. Check project access and the five-project limit.",
+      );
+    } finally {
+      setBusy(false);
+    }
+  }
   const [published, pageCreated] = useState("");
   const [publish, setPublish] = useState(false),
     [space, setSpace] = useState("");
@@ -143,11 +182,11 @@ function App({ initial = "" }: { initial?: string }) {
     setMsg("");
     window.scrollTo(0, 0);
   }
-  async function scan() {
+  async function scan(key = query, alertId?: string) {
     setBusy(true);
     setMsg("");
     try {
-      const id = projectKey(query.trim().toUpperCase());
+      const id = projectKey(key.trim().toUpperCase());
       const { invoke } = await import("@forge/bridge");
       const response = await invoke<{ tickets: Ticket[]; plans: Plans }>(
         "scan",
@@ -158,10 +197,18 @@ function App({ initial = "" }: { initial?: string }) {
         throw Error("No visible completed tickets. Try a different project.");
       setWelcome(false);
       setProject(id);
+      setQuery(id);
+      revise((n) => n + 1);
       setTickets(data.tickets);
       setPlans(data.plans);
       setFocus("");
       go(0);
+      if (alertId) {
+        const item = group(data.tickets).find((x) => x.id === alertId);
+        if (item) open(item);
+        else setMsg("This assignment changed. Check the latest overview.");
+      }
+      return true;
     } catch (e) {
       setMsg(String(e));
     } finally {
@@ -303,9 +350,28 @@ function App({ initial = "" }: { initial?: string }) {
       </div>
     );
   }
+  if (!initialized)
+    return (
+      <main className="wrap">
+        <p role="status" className="panel p-5">
+          Opening your Jira workspace…
+        </p>
+      </main>
+    );
+  const monitor = watched.length > 0 && !draft && !a && (
+    <Monitor
+      projects={watched}
+      revision={revision}
+      busy={busy}
+      active={project}
+      select={scan}
+      stop={(p) => watch(p, false)}
+    />
+  );
   if (welcome)
     return (
       <main className="wrap">
+        {monitor}
         <div className="panel launch">
           <div className="launch-intro">
             <div className="flex items-center gap-3 mb-6">
@@ -429,10 +495,29 @@ function App({ initial = "" }: { initial?: string }) {
             />
             <button className="btn" disabled={busy}>
               <RefreshCw size={15} />
-              {busy ? "Loading…" : "Scan Jira"}
+              {busy
+                ? "Loading…"
+                : query.trim().toUpperCase() === project
+                  ? "Refresh"
+                  : "Scan Jira"}
             </button>
           </form>
+          {!watched.includes(project) && (
+            <button
+              className="btn"
+              disabled={busy || watched.length >= 5}
+              title={
+                watched.length >= 5
+                  ? "Stop monitoring a project to add another"
+                  : "Check this project automatically and show alerts in RelayMind"
+              }
+              onClick={() => watch(project, true)}
+            >
+              <Activity size={15} /> Monitor {project}
+            </button>
+          )}
         </div>
+        {monitor}
         {msg && (
           <div role="status" className="panel p-4 mb-4">
             {msg}

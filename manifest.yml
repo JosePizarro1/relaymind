@@ -123,7 +123,23 @@ modules:
           type: string
           required: true
           description: Stop conditions, recovery and escalation based only on reviewed answers
+  trigger:
+    - key: coverage-events
+      function: coverage-event
+      events:
+        - avi:jira:created:issue
+        - avi:jira:updated:issue
+        - avi:jira:deleted:issue
+  scheduledTrigger:
+    - key: coverage-sweep
+      function: coverage-scan
+      interval: hour
   function:
+    - key: coverage-event
+      handler: index.issueChanged
+    - key: coverage-scan
+      handler: index.monitorProjects
+      timeoutSeconds: 180
     - key: capture
       handler: index.captureInterview
     - key: case-reader

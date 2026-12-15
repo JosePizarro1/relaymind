@@ -1,12 +1,12 @@
 import Resolver from "@forge/resolver";
 import api, { route } from "@forge/api";
-import { kvs } from "@forge/kvs";
+import { kvs, WhereConditions } from "@forge/kvs";
 import { createHash } from "node:crypto";
 import { group, projectKey, risk, Ticket, Plan } from "./model";
 const resolver = new Resolver();
 import { guides, dependencies, recentBlocker } from "./context";
 export { readCase, guides } from "./context";
-import { validDraft } from "./model";
+import { validDraft, confirmed } from "./model";
 import { issueKey } from "./context";
 import type { Interview } from "./model";
 function interviewKey(
@@ -201,7 +201,7 @@ resolver.define("practice", async ({ payload, context }) => {
   await kvs.set(key, created);
   return created;
 });
-async function load(key: string) {
+async function load(key: string, background = false) {
   const jql =
     "project = " +
     projectKey(key) +
@@ -213,7 +213,9 @@ async function load(key: string) {
     const endpoint = cursor
       ? route`/rest/api/3/search/jql?jql=${jql}&fields=summary,assignee,components,issuetype,timespent,priority,issuelinks&maxResults=100&nextPageToken=${cursor}`
       : route`/rest/api/3/search/jql?jql=${jql}&fields=summary,assignee,components,issuetype,timespent,priority,issuelinks&maxResults=100`;
-    const res = await api.asUser().requestJira(endpoint);
+    const res = await (background ? api.asApp() : api.asUser()).requestJira(
+      endpoint,
+    );
     if (!res.ok)
       throw Error(
         "Jira search failed (" +
@@ -299,21 +301,187 @@ resolver.define("ticket", async ({ payload, context }) => {
       .map((t) => t.key),
   };
 });
-resolver.define("scan", async ({ payload, context }) => {
-  const tickets = await load(payload.project);
+// Background checks run as the app. Only digests and operational state survive.
+// Interactive results always come from a fresh asUser query and private plans.
+const digest = (v: unknown) =>
+  createHash("sha256").update(JSON.stringify(v)).digest("hex");
+function watchKey(account?: string) {
+  if (!account) throw Error("Sign in to monitor projects.");
+  return "watch-" + digest(account);
+}
+function signals(tickets: Ticket[], plans: Record<string, Plan>) {
+  return group(tickets).flatMap((a) => {
+    const plan = plans[a.id],
+      score = risk(a, plan);
+    const kind =
+      (score ?? 0) >= 75
+        ? "Critical"
+        : a.ranked.length === 1 && !confirmed(a, plan)
+          ? "Single assignee"
+          : "";
+    return kind
+      ? [
+          {
+            id: a.id,
+            area: a.area,
+            token: digest([a.id, kind]),
+            kind,
+            assigned: a.assigned,
+          },
+        ]
+      : [];
+  });
+}
+type Pulse = {
+  checked: number;
+  signals: Record<string, number>;
+  failed: boolean;
+};
+const monitorPrefix = "monitor-v1-";
+async function checkProject(project: string, scheduled = false) {
+  const key = "pulse-" + project;
+  const last = await kvs.get<Pulse>(key);
+  if (!scheduled && last && Date.now() - last.checked < 60000) return;
+  const watcher = await kvs
+    .query()
+    .where("key", WhereConditions.beginsWith(monitorPrefix + project + "-"))
+    .getOne();
+  if (!watcher) return;
+  const ttl = { value: 2, unit: "DAYS" as const };
+  try {
+    const tickets = await load(project, true);
+    const current = Object.fromEntries(
+      signals(tickets, {}).map((s) => [
+        s.token,
+        last?.signals[s.token] ?? (last?.checked ? Date.now() : 0),
+      ]),
+    );
+    await kvs.set(
+      key,
+      { checked: Date.now(), signals: current, failed: false },
+      { ttl },
+    );
+  } catch {
+    await kvs.set(
+      key,
+      {
+        checked: last?.checked ?? 0,
+        signals: last?.signals ?? {},
+        failed: true,
+      },
+      { ttl },
+    );
+    console.warn("RelayMind background check failed. Scheduled retry pending.");
+  }
+}
+export async function issueChanged(event: { issue?: { key?: string } }) {
+  const match = /^([A-Z][A-Z0-9_]{1,29})-\d+$/.exec(event.issue?.key ?? "");
+  if (match) await checkProject(match[1]);
+}
+export async function monitorProjects() {
+  const bookmark = "monitor-cursor";
+  const cursor = await kvs.get<string>(bookmark);
+  const q = kvs
+    .query()
+    .where("key", WhereConditions.beginsWith(monitorPrefix))
+    .limit(25);
+  if (cursor) q.cursor(cursor);
+  let batch;
+  try {
+    batch = await q.getMany<string>();
+  } catch (e) {
+    if (cursor) await kvs.delete(bookmark);
+    throw e;
+  }
+  const projects = [
+    ...new Set(batch.results.map((row) => projectKey(row.value))),
+  ];
+  for (let i = 0; i < projects.length; i += 4)
+    await Promise.all(
+      projects.slice(i, i + 4).map((p) => checkProject(p, true)),
+    );
+  if (batch.nextCursor) await kvs.set(bookmark, batch.nextCursor);
+  else if (cursor) await kvs.delete(bookmark);
+}
+resolver.define("watches", async ({ context }) => ({
+  projects: (await kvs.get<string[]>(watchKey(context.accountId))) ?? [],
+}));
+resolver.define("watch", async ({ context, payload }) => {
+  const key = watchKey(context.accountId),
+    project = projectKey(payload.project);
+  const membership = monitorPrefix + project + "-" + key;
+  const saved = (await kvs.get<string[]>(key)) ?? [];
+  let projects = saved.filter((p) => p !== project);
+  if (payload.enabled === true) {
+    if (projects.length >= 5) throw Error("Choose up to five projects.");
+    if (!(await load(project)).length)
+      throw Error("No accessible completed tickets.");
+    projects = [project, ...projects];
+    await kvs.set(membership, project);
+  } else if (payload.enabled === false) {
+    await kvs.delete(membership);
+    await kvs.delete(key + "-seen-" + project);
+  } else throw Error("Choose a monitoring state.");
+  await kvs.set(key, projects);
+  if (payload.enabled)
+    await checkProject(project).catch(() =>
+      console.warn("Pending first scheduled check"),
+    );
+  return { projects };
+});
+resolver.define("monitorStatus", async ({ context, payload }) => {
+  const key = watchKey(context.accountId),
+    project = projectKey(payload.project);
+  if (!(await kvs.get<string[]>(key))?.includes(project))
+    throw Error("Project not watched.");
+  const { tickets, plans } = await scanProject(project, context.accountId);
+  if (!tickets.length) throw Error("No visible work.");
+  const seenKey = key + "-seen-" + project;
+  const [seen, pulse] = await Promise.all([
+    kvs.get<Record<string, number>>(seenKey),
+    kvs.get<Pulse>("pulse-" + project),
+  ]);
+  const active = signals(tickets, plans);
+  if (payload.review !== undefined && !Array.isArray(payload.review))
+    throw Error("Invalid selection");
+  const reviewed: Record<string, number> = {};
+  for (const { token } of active) {
+    const since = pulse?.signals[token] ?? 0;
+    if (payload.review?.includes(token)) reviewed[token] = Date.now();
+    else if (seen?.[token] && seen[token] >= since)
+      reviewed[token] = seen[token];
+  }
+  if (
+    payload.review ||
+    Object.keys(seen ?? {}).length !== Object.keys(reviewed).length
+  )
+    await kvs.set(seenKey, reviewed);
+  return {
+    count: tickets.length,
+    alerts: active.filter((s) => !reviewed[s.token]),
+    background: pulse?.failed
+      ? "Delayed"
+      : pulse?.checked
+        ? "Active"
+        : "Pending",
+  };
+});
+resolver.define("scan", async ({ payload, context }) =>
+  scanProject(payload.project, context.accountId),
+);
+async function scanProject(project: string, account: string | undefined) {
+  const tickets = await load(project);
   const plans: Record<string, Plan> = {};
   const areas = group(tickets);
   for (let i = 0; i < areas.length; i += 8)
     await Promise.all(
       areas.slice(i, i + 8).map(async (a) => {
-        const p = await kvs.get<Plan>(
-          storageKey(context.accountId, payload.project, a.id),
-        );
+        const p = await kvs.get<Plan>(storageKey(account, project, a.id));
         if (p) plans[a.id] = p;
       }),
     );
   return { tickets, plans };
-});
+}
 resolver.define("save", async ({ payload, context }) => {
   const key = storageKey(context.accountId, payload.project, payload.id);
   const p = payload.plan;

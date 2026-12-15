@@ -928,3 +928,73 @@ td {
     overflow-wrap: anywhere;
   }
 }
+.watch-panel {
+  background: white;
+  border: 1px solid #dee3ef;
+  border-radius: 16px;
+  padding: 12px 18px;
+  margin-bottom: 20px;
+}
+.watch-head,
+.watch-head b,
+.watch-line,
+.watch-line summary {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 10px;
+}
+.watch-head {
+  justify-content: space-between;
+  color: #393867;
+}
+.watch-head small,
+.watch-line small {
+  color: #59647b;
+}
+.watch-line {
+  margin-top: 10px;
+  padding-top: 10px;
+  border-top: 1px solid #ebedf4;
+  font-size: 13px;
+}
+.watch-key,
+.watch-line summary {
+  padding: 5px 12px;
+  border-radius: 24px;
+  background: #f1f3fa;
+  font-weight: 600;
+  cursor: pointer;
+}
+.watch-key[aria-pressed="true"] {
+  background: #eceaff;
+  color: #4334b5;
+}
+.watch-line summary {
+  color: #8b390e;
+  background: #fff1df;
+  display: inline-flex;
+}
+.watch-line details[open] {
+  order: 5;
+  flex-basis: 100%;
+}
+.watch-line details button {
+  display: block;
+  padding: 8px;
+  text-align: left;
+  border-radius: 8px;
+}
+.watch-line details button:last-child {
+  color: #483bbf;
+  font-weight: 600;
+}
+.watch-line button:hover {
+  background: #eff0fe;
+}
+.watch-remove {
+  margin-left: auto;
+  padding: 6px;
+  color: #495571;
+  border-radius: 50%;
+}
