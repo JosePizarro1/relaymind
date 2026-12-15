@@ -1,3 +1,4 @@
+import { Coverage } from "./Coverage";
 import { SpacePicker, PageLink } from "./Tools";
 import { InterviewInbox, Tools, Practice, Projects } from "./Tools";
 import { hasRunEvidence } from "../src/model";
@@ -15,7 +16,6 @@ import {
   ChevronRight,
   Download,
   FlaskConical,
-  GitFork,
   Layers,
   Network,
   Orbit,
@@ -37,7 +37,6 @@ import {
   Ticket,
   group,
   risk,
-  impact,
   confirmed,
   level,
   documentText,
@@ -121,18 +120,6 @@ function App({ initial = "" }: { initial?: string }) {
     page === 2
       ? people.find((p) => p.id === second && p.id !== person?.id)
       : undefined;
-  const hits = person
-    ? areas
-        .map((x) => ({
-          ...impact(
-            x,
-            partner ? [person.id, partner.id] : person.id,
-            plans[x.id],
-          ),
-          x,
-        }))
-        .filter((x) => x.owned)
-    : [];
   function go(i: number) {
     setPublish(false);
     pageCreated("");
@@ -305,26 +292,13 @@ function App({ initial = "" }: { initial?: string }) {
             ))}
           </tbody>
         </table>
-        {!list.length && <p className="p-6" role="status">{page === 3 ? "Your saved guides will appear here. Choose a process to start a handover." : "No matches. Try another filter."}</p>}
-      </div>
-    );
-  }
-  function picker() {
-    return (
-      <div className="flex flex-wrap gap-2 my-5">
-        {people.map((p) => (
-          <button
-            className={"btn " + (p.id === person?.id ? "active" : "")}
-            key={p.id}
-            onClick={() => {
-              setFocus(p.id);
-              setSecond("");
-            }}
-          >
-            <Avatar p={p} />
-            {p.name}
-          </button>
-        ))}
+        {!list.length && (
+          <p className="p-6" role="status">
+            {page === 3
+              ? "Your saved guides will appear here. Choose a process to start a handover."
+              : "No matches. Try another filter."}
+          </p>
+        )}
       </div>
     );
   }
@@ -340,17 +314,29 @@ function App({ initial = "" }: { initial?: string }) {
               <strong>RelayMind for Jira</strong>
             </div>
             <h1>Who can step in?</h1>
-            <p>Spot work that depends on one person and prepare a teammate to take over.</p>
+            <p>
+              Spot work that depends on one person and prepare a teammate to
+              take over.
+            </p>
             <ol className="launch-steps">
-              <li><Workflow size={18} /> Find concentrated assignments</li>
-              <li><Sparkles size={18} /> Interview the owner with Rovo</li>
-            <li><ShieldCheck size={18} /> Review the guide and practice</li>
-          </ol>
-            </div>
-            <div className="launch-form">
+              <li>
+                <Workflow size={18} /> Find concentrated assignments
+              </li>
+              <li>
+                <Sparkles size={18} /> Interview the owner with Rovo
+              </li>
+              <li>
+                <ShieldCheck size={18} /> Review the guide and practice
+              </li>
+            </ol>
+          </div>
+          <div className="launch-form">
             <span className="eyebrow">Jira Cloud</span>
             <h2>Choose a project</h2>
-            <p>Review up to 100 recently updated, completed tickets you can access.</p>
+            <p>
+              Review up to 100 recently updated, completed tickets you can
+              access.
+            </p>
             <Projects />
             <form
               onSubmit={(e) => {
@@ -861,7 +847,10 @@ function App({ initial = "" }: { initial?: string }) {
             <div className="flex justify-between items-center gap-4 flex-wrap">
               <div>
                 <h1>Continuity overview</h1>
-                <p>Review assignment patterns, then verify who can cover the work.</p>
+                <p>
+                  Review assignment patterns, then verify who can cover the
+                  work.
+                </p>
               </div>
               <button
                 className="primary"
@@ -876,9 +865,18 @@ function App({ initial = "" }: { initial?: string }) {
                 <button
                   key={i}
                   className="panel stat"
-                  aria-pressed={i === 1 ? filter === "Single" : i === 2 ? filter === "Critical" : undefined}
+                  aria-pressed={
+                    i === 1
+                      ? filter === "Single"
+                      : i === 2
+                        ? filter === "Critical"
+                        : undefined
+                  }
                   onClick={() => {
-                    if ((i === 1 && filter === "Single") || (i === 2 && filter === "Critical")) {
+                    if (
+                      (i === 1 && filter === "Single") ||
+                      (i === 2 && filter === "Critical")
+                    ) {
                       setFilter("");
                       return;
                     }
@@ -940,18 +938,42 @@ function App({ initial = "" }: { initial?: string }) {
                 {selected.ranked.slice(0, 3).map(({ person, count }) => (
                   <div className="distribution-row" key={person.id}>
                     <span title={person.name}>{person.name}</span>
-                    <div className="track"><i style={{width: (100 * count / selected.assigned) + "%"}} /></div>
-                    <b>{Math.round(100 * count / selected.assigned)}%</b>
+                    <div className="track">
+                      <i
+                        style={{
+                          width: (100 * count) / selected.assigned + "%",
+                        }}
+                      />
+                    </div>
+                    <b>{Math.round((100 * count) / selected.assigned)}%</b>
                   </div>
                 ))}
-                {selected.ranked.length > 3 && <small>Top 3 of {selected.ranked.length} assignees</small>}
-                {!selected.assigned && <p>No assigned tickets in this sample.</p>}
-                <small>{selected.items.length - selected.assigned} unassigned · excluded from shares</small>
+                {selected.ranked.length > 3 && (
+                  <small>Top 3 of {selected.ranked.length} assignees</small>
+                )}
+                {!selected.assigned && (
+                  <p>No assigned tickets in this sample.</p>
+                )}
+                <small>
+                  {selected.items.length - selected.assigned} unassigned ·
+                  excluded from shares
+                </small>
               </div>
             </section>
             <div className="flex flex-wrap gap-3 items-center mt-7 mb-4">
               <h2 className="mr-auto">Process risks</h2>
-              {(filter || term) && <button type="button" className="reset-filters" onClick={() => { setFilter(""); setTerm(""); }}>Clear filters</button>}
+              {(filter || term) && (
+                <button
+                  type="button"
+                  className="reset-filters"
+                  onClick={() => {
+                    setFilter("");
+                    setTerm("");
+                  }}
+                >
+                  Clear filters
+                </button>
+              )}
               <div className="search">
                 <Search size={16} />
                 <input
@@ -975,17 +997,22 @@ function App({ initial = "" }: { initial?: string }) {
               </select>
             </div>
             {rows(
-              [...areas].sort((x, y) => (risk(y, plans[y.id]) ?? -1) - (risk(x, plans[x.id]) ?? -1)).filter(
-                (x) =>
-                  (!filter ||
-                    (filter === "Single"
-                      ? x.ranked.length === 1
-                      : level(risk(x, plans[x.id])) === filter)) &&
-                  [x.area, ...x.ranked.map((r) => r.person.name)]
-                    .join(" ")
-                    .toLowerCase()
-                    .includes(term.toLowerCase()),
-              ),
+              [...areas]
+                .sort(
+                  (x, y) =>
+                    (risk(y, plans[y.id]) ?? -1) - (risk(x, plans[x.id]) ?? -1),
+                )
+                .filter(
+                  (x) =>
+                    (!filter ||
+                      (filter === "Single"
+                        ? x.ranked.length === 1
+                        : level(risk(x, plans[x.id])) === filter)) &&
+                    [x.area, ...x.ranked.map((r) => r.person.name)]
+                      .join(" ")
+                      .toLowerCase()
+                      .includes(term.toLowerCase()),
+                ),
             )}
           </>
         ) : page === 3 ? (
@@ -995,7 +1022,63 @@ function App({ initial = "" }: { initial?: string }) {
               Private practice records. Open a process to review, edit or export
               its guide.
             </p>
-            {rows(areas.filter((x) => plans[x.id]))}
+            <div className="handover-list">
+              {areas
+                .filter((x) => plans[x.id])
+                .map((x) => {
+                  const plan = plans[x.id];
+                  const done = confirmed(x, plan);
+                  return (
+                    <button
+                      className="panel"
+                      key={x.id}
+                      onClick={() => open(x)}
+                    >
+                      <span
+                        className={
+                          "pill " +
+                          (done ? "Lower" : plan.approved ? "Watch" : "Unknown")
+                        }
+                      >
+                        {done
+                          ? "Practiced"
+                          : plan.approved
+                            ? "Drill pending"
+                            : "In progress"}
+                      </span>
+                      <h2>{x.area}</h2>
+                      <small>
+                        Backup · {plan.backup?.name || "Not selected"}
+                      </small>
+                      <div className="guide-progress">
+                        {["Draft", "Approved", "Practiced"].map((label, i) => (
+                          <span
+                            key={label}
+                            className={
+                              i === 0 || (i === 1 ? plan.approved : done)
+                                ? "complete"
+                                : ""
+                            }
+                          >
+                            {label}
+                          </span>
+                        ))}
+                      </div>
+                      <strong>Review handover →</strong>
+                    </button>
+                  );
+                })}
+            </div>
+            {!areas.some((x) => plans[x.id]) && (
+              <div className="panel p-6">
+                <BookOpen size={24} />
+                <h2 className="mt-3">Prepare your first handover</h2>
+                <p>
+                  Choose a process, review its tickets and start an interview
+                  with Rovo or write a guide.
+                </p>
+              </div>
+            )}
             <button className="primary mt-5" onClick={() => go(0)}>
               Choose a process
             </button>
@@ -1005,114 +1088,26 @@ function App({ initial = "" }: { initial?: string }) {
             <h1>{page === 1 ? "Knowledge map" : "What if someone is away?"}</h1>
             <p>
               {page === 1
-                ? "Explore connections between assignees and completed work."
-                : "Select a person to simulate absence without changing Jira."}
+                ? "Choose an assignee to see who else could cover each process."
+                : "Select one or two people to see which processes would lose coverage."}
             </p>
-            {picker()}
-            {page === 2 && person && (
-              <label>
-                Also away
-                <select
-                  aria-label="Also away"
-                  value={partner?.id || ""}
-                  onChange={(e) => setSecond(e.target.value)}
-                >
-                  <option value="">Nobody else</option>
-                  {people
-                    .filter((y) => y.id !== person.id)
-                    .map((y) => (
-                      <option value={y.id} key={y.id}>
-                        {y.name}
-                      </option>
-                    ))}
-                </select>
-              </label>
-            )}
             {person ? (
-              <>
-                <section className="panel p-6">
-                  <div className="flex items-center gap-3 flex-wrap">
-                    <Avatar p={person} />
-                    <h2>{person.name}</h2>
-                    <span className="ml-auto">
-                      {partner && partner.name + " also away · "}
-                      {hits.length} connected processes
-                    </span>
-                  </div>
-                  {page === 1 && (
-                    <div className="my-5 grid gap-4 sm:grid-cols-2">
-                      {hits.map((h) => (
-                        <button
-                          key={h.x.id}
-                          className="p-4 bg-indigo-50 rounded-xl text-left"
-                          onClick={() => open(h.x)}
-                        >
-                          <div className="flex gap-2 items-center">
-                            <GitFork size={18} />
-                            <b>{h.x.area}</b>
-                          </div>
-                          <div className="flex h-2 gap-1 my-3">
-                            {h.x.items.map((t) => (
-                              <span
-                                key={t.key}
-                                title={t.key}
-                                className={
-                                  t.owner?.id === person.id
-                                    ? "bg-indigo-600 flex-1 rounded"
-                                    : "bg-slate-300 flex-1 rounded"
-                                }
-                              />
-                            ))}
-                          </div>
-                          {h.owned} of {h.x.items.length} tickets ·{" "}
-                          {Math.round((h.owned / h.x.items.length) * 100)}%
-                        </button>
-                      ))}
-                    </div>
-                  )}
-                  {page === 2 && (
-                    <aside className="my-5">
-                      <h2>
-                        {hits.filter((h) => h.exposed).length} without other
-                        observed coverage
-                      </h2>
-                      <p>
-                        {hits.reduce((n, h) => n + h.owned, 0)} historical
-                        tickets affected. Scores show the baseline before
-                        absence. Other assignees are candidates only. Confirm
-                        their readiness through a practice run.
-                      </p>
-                    </aside>
-                  )}
-                  {hits.map((h) => (
-                    <button
-                      key={h.x.id}
-                      className="line flex-wrap text-left"
-                      onClick={() => open(h.x)}
-                    >
-                      <GitFork size={18} />
-                      <b>{h.x.area}</b>
-                      <span className="muted">{h.owned} tickets</span>
-                      <span className="ml-auto">
-                        {h.alternatives.join(", ") || "No backup observed"}
-                      </span>
-                      {score(h.x, plans[h.x.id])}
-                      <ChevronRight size={16} />
-                    </button>
-                  ))}
-                </section>
-                <button
-                  className="primary mt-5"
-                  onClick={() =>
-                    page === 1
-                      ? go(2)
-                      : open((hits.find((h) => h.exposed) || hits[0]).x)
-                  }
-                >
-                  {page === 1 ? "Simulate absence" : "Review priority process"}
-                  <ArrowRight size={15} />
-                </button>
-              </>
+              <Coverage
+                key={JSON.stringify([project, page, person.id, partner?.id])}
+                areas={areas}
+                plans={plans}
+                people={people}
+                person={person}
+                partner={partner}
+                away={page === 2}
+                choose={(id) => {
+                  setFocus(id);
+                  setSecond("");
+                }}
+                add={setSecond}
+                open={open}
+                simulate={() => go(2)}
+              />
             ) : (
               <p>No assigned tickets.</p>
             )}
