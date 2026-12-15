@@ -278,7 +278,8 @@
 .km-zoom {
   position: absolute;
   bottom: 14px;
-  left: 14px;
+  left: 50%;
+  transform: translateX(-50%);
   z-index: 6;
   background: var(--km-card);
   padding: 4px;
@@ -372,4 +373,30 @@
   .km-picker > button {
     max-width: 65cqw;
   }
+}
+.km-work button b {
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+  white-space: normal;
+  overflow-wrap: anywhere;
+  line-height: 1.24;
+}
+.km-work button {
+  margin: 7px 0;
+}
+.km-work {
+  padding: 12px 14px;
+}
+.km-hub {
+  background: #25294b;
+}
+.km-night .km-hub {
+  border-color: #8984f2;
+}
+.km-night .react-flow__attribution {
+  background: var(--km-card);
+}
+.km-night .react-flow__attribution a {
+  color: var(--km-note);
 }

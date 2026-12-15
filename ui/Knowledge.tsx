@@ -160,11 +160,11 @@ function Canvas({
     const size = left
       ? Math.ceil(rows.length / 2)
       : Math.floor(rows.length / 2);
-    const y = (Math.floor(i / 2) - (size - 1) / 2) * 142;
+    const y = (Math.floor(i / 2) - (size - 1) / 2) * 150;
     nodes.push({
       type: "work",
       id: "w" + i,
-      position: { x: left ? -340 : 530, y },
+      position: { x: left ? -434 : 380, y },
       data: { row, left, view: () => view(row) },
     });
     return {
@@ -185,7 +185,7 @@ function Canvas({
       defaultEdges={edges}
       nodeTypes={nodeTypes}
       fitView
-      fitViewOptions={{ padding: 0.1, maxZoom: 1.15, minZoom: 0.68 }}
+      fitViewOptions={{ padding: 0.1, maxZoom: 1.15, minZoom: 0.35 }}
       minZoom={0.05}
       maxZoom={2}
       nodesConnectable={false}
