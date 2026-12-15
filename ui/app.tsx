@@ -305,7 +305,7 @@ function App({ initial = "" }: { initial?: string }) {
             ))}
           </tbody>
         </table>
-        {!list.length && <p className="p-6">No matches. Try another filter.</p>}
+        {!list.length && <p className="p-6" role="status">{page === 3 ? "Your saved guides will appear here. Choose a process to start a handover." : "No matches. Try another filter."}</p>}
       </div>
     );
   }
@@ -331,45 +331,54 @@ function App({ initial = "" }: { initial?: string }) {
   if (welcome)
     return (
       <main className="wrap">
-        <div className="panel max-w-2xl mx-auto p-7 mt-6">
-          <div className="flex items-center gap-3 mb-6">
-            <span className="logo">
-              <Orbit size={24} />
-            </span>
-            <strong>RelayMind for Jira</strong>
-          </div>
-          <h1>Who can step in?</h1>
-          <p>
-            Review up to 100 recently updated completed tickets. Only work you
-            can access is included.
-          </p>
-          <Projects />
-          <form
-            onSubmit={(e) => {
-              e.preventDefault();
-              void scan();
-            }}
-          >
-            <label>
-              Project key
-              <input
-                className="block mt-2 w-full"
-                list="projects"
-                placeholder="OPS"
-                required
-                disabled={busy}
-                value={query}
-                onChange={(e) => setQuery(e.target.value)}
-              />
-            </label>
-            <div className="flex flex-wrap gap-3">
-              <button disabled={busy} className="primary">
-                {busy ? "Scanning Jira…" : "Scan Jira"}
-                <ArrowRight size={16} />
-              </button>
+        <div className="panel launch">
+          <div className="launch-intro">
+            <div className="flex items-center gap-3 mb-6">
+              <span className="logo">
+                <Orbit size={24} />
+              </span>
+              <strong>RelayMind for Jira</strong>
             </div>
-          </form>
-          {msg && <p role="alert">{msg}</p>}
+            <h1>Who can step in?</h1>
+            <p>Spot work that depends on one person and prepare a teammate to take over.</p>
+            <ol className="launch-steps">
+              <li><Workflow size={18} /> Find concentrated assignments</li>
+              <li><Sparkles size={18} /> Interview the owner with Rovo</li>
+            <li><ShieldCheck size={18} /> Review the guide and practice</li>
+          </ol>
+            </div>
+            <div className="launch-form">
+            <span className="eyebrow">Jira Cloud</span>
+            <h2>Choose a project</h2>
+            <p>Review up to 100 recently updated, completed tickets you can access.</p>
+            <Projects />
+            <form
+              onSubmit={(e) => {
+                e.preventDefault();
+                void scan();
+              }}
+            >
+              <label>
+                Project key
+                <input
+                  className="block mt-2 w-full"
+                  list="projects"
+                  placeholder="Type a key or select a project"
+                  required
+                  disabled={busy}
+                  value={query}
+                  onChange={(e) => setQuery(e.target.value)}
+                />
+              </label>
+              <div className="flex flex-wrap gap-3">
+                <button disabled={busy} className="primary">
+                  {busy ? "Scanning Jira…" : "Scan Jira"}
+                  <ArrowRight size={16} />
+                </button>
+              </div>
+            </form>
+            {msg && <p role="alert">{msg}</p>}
+          </div>
         </div>
       </main>
     );
@@ -394,6 +403,7 @@ function App({ initial = "" }: { initial?: string }) {
               return (
                 <button
                   key={t}
+                  aria-current={page === i ? "page" : undefined}
                   className={page === i ? "on" : ""}
                   onClick={() => go(i)}
                 >
@@ -410,7 +420,7 @@ function App({ initial = "" }: { initial?: string }) {
         </div>
       </header>
       <main className="wrap">
-        <div className="flex flex-wrap gap-3 items-center mb-6">
+        <div className="project-strip flex flex-wrap gap-3 items-center mb-6">
           <span className="eyebrow">
             <span className="dot" /> JIRA · {project}
           </span>
@@ -851,7 +861,7 @@ function App({ initial = "" }: { initial?: string }) {
             <div className="flex justify-between items-center gap-4 flex-wrap">
               <div>
                 <h1>Continuity overview</h1>
-                <p>Find knowledge gaps and prepare someone to step in.</p>
+                <p>Review assignment patterns, then verify who can cover the work.</p>
               </div>
               <button
                 className="primary"
@@ -866,7 +876,12 @@ function App({ initial = "" }: { initial?: string }) {
                 <button
                   key={i}
                   className="panel stat"
+                  aria-pressed={i === 1 ? filter === "Single" : i === 2 ? filter === "Critical" : undefined}
                   onClick={() => {
+                    if ((i === 1 && filter === "Single") || (i === 2 && filter === "Critical")) {
+                      setFilter("");
+                      return;
+                    }
                     go([1, 0, 0, 3][i]);
                     setFilter(["", "Single", "Critical", ""][i]);
                   }}
@@ -908,11 +923,11 @@ function App({ initial = "" }: { initial?: string }) {
                 <p>
                   {selected.lead
                     ? selected.lead.name +
-                      " holds " +
+                      " was assigned " +
                       selected.ranked[0].count +
                       " of " +
                       selected.assigned +
-                      " assigned tickets."
+                      " tickets with an assignee."
                     : "Review unassigned work."}{" "}
                   {selected.ranked.length === 1 ? "Who can step in?" : ""}
                 </p>
@@ -920,48 +935,23 @@ function App({ initial = "" }: { initial?: string }) {
                   Review evidence <ArrowRight size={16} />
                 </button>
               </div>
-              <svg viewBox="0 0 380 190" aria-hidden="true">
-                {[45, 76, 108, 141, 176].map((r) => (
-                  <circle
-                    key={r}
-                    cx="200"
-                    cy="94"
-                    r={r}
-                    fill="none"
-                    stroke="#b5baff"
-                    opacity=".27"
-                  />
+              <div className="distribution">
+                <div className="eyebrow">Assignment share</div>
+                {selected.ranked.slice(0, 3).map(({ person, count }) => (
+                  <div className="distribution-row" key={person.id}>
+                    <span title={person.name}>{person.name}</span>
+                    <div className="track"><i style={{width: (100 * count / selected.assigned) + "%"}} /></div>
+                    <b>{Math.round(100 * count / selected.assigned)}%</b>
+                  </div>
                 ))}
-                {[
-                  [96, 61],
-                  [260, 48],
-                  [320, 168],
-                  [160, 160],
-                  [241, 168],
-                  [139, 3],
-                  [355, 15],
-                ].map(([x, y], i) => (
-                  <g key={i}>
-                    <path
-                      d={"M200 94 L" + x + " " + y}
-                      stroke="#c7c7ff"
-                      strokeDasharray="4 4"
-                      opacity=".6"
-                    />
-                    <circle
-                      cx={x}
-                      cy={y}
-                      r={i % 2 ? 7 : 11}
-                      fill={i % 2 ? "#a69fff" : "#75e1d6"}
-                    />
-                  </g>
-                ))}
-                <circle cx="200" cy="94" r="25" fill="white" />
-                <GitFork x={188} y={82} color="#5147d9" />
-              </svg>
+                {selected.ranked.length > 3 && <small>Top 3 of {selected.ranked.length} assignees</small>}
+                {!selected.assigned && <p>No assigned tickets in this sample.</p>}
+                <small>{selected.items.length - selected.assigned} unassigned · excluded from shares</small>
+              </div>
             </section>
             <div className="flex flex-wrap gap-3 items-center mt-7 mb-4">
               <h2 className="mr-auto">Process risks</h2>
+              {(filter || term) && <button type="button" className="reset-filters" onClick={() => { setFilter(""); setTerm(""); }}>Clear filters</button>}
               <div className="search">
                 <Search size={16} />
                 <input
@@ -985,7 +975,7 @@ function App({ initial = "" }: { initial?: string }) {
               </select>
             </div>
             {rows(
-              areas.filter(
+              [...areas].sort((x, y) => (risk(y, plans[y.id]) ?? -1) - (risk(x, plans[x.id]) ?? -1)).filter(
                 (x) =>
                   (!filter ||
                     (filter === "Single"
