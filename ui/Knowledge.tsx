@@ -12,6 +12,7 @@ import {
 import {
   Search,
   ChevronDown,
+  ChevronLeft,
   ChevronRight,
   X,
   Plus,
@@ -206,6 +207,198 @@ function Canvas({
     </ReactFlow>
   );
 }
+function Explore({
+  rows,
+  people,
+  person,
+  change,
+  view,
+  map,
+}: {
+  rows: Row[];
+  people: Person[];
+  person: Person;
+  change: (p: Person) => void;
+  view: (r: Row) => void;
+  map: () => void;
+}) {
+  const [focus, pick] = useState("");
+  const current = rows.find((r) => r.area.id === focus) ?? rows[0];
+  const gaps = rows.filter((r) => r.state === "gap");
+  const rest = rows.filter((r) => r !== current);
+  if (!current)
+    return (
+      <div className="rm-empty">
+        No matching assignments. Select another filter or teammate.
+      </div>
+    );
+  const index = rows.indexOf(current);
+  const total = current.area.items.length;
+  const share = Math.round((100 * current.owned) / total);
+  const step = (n: number) =>
+    pick(rows[(index + n + rows.length) % rows.length].area.id);
+  return (
+    <div className="rm-explore">
+      <div className="rm-side">
+        <section>
+          <h3>
+            No backup <span>{gaps.length}</span>
+          </h3>
+          {gaps.length ? (
+            gaps.map((r) => (
+              <button
+                key={r.area.id}
+                aria-pressed={current === r}
+                onClick={() => pick(r.area.id)}
+              >
+                <span className="rm-signal" />
+                <span>
+                  {r.area.area}
+                  <small>{r.owned} assigned</small>
+                </span>
+                <ChevronRight size={16} />
+              </button>
+            ))
+          ) : (
+            <p>No gaps in this selection.</p>
+          )}
+        </section>
+        <section>
+          <h3>
+            Team <span>{people.length}</span>
+          </h3>
+          {people.map((p) => (
+            <button
+              key={p.id}
+              onClick={() => change(p)}
+              aria-pressed={p.id === person.id}
+            >
+              <Face p={p} />
+              <span>{p.name}</span>
+              {p.id === person.id && <Check size={15} />}
+            </button>
+          ))}
+        </section>
+      </div>
+      <div className="rm-main">
+        <section className="rm-feature" data-status={current.state}>
+          <div className="rm-caption">
+            <span>
+              <i />
+              {labels[current.state]}
+            </span>
+            {rows.length > 1 && (
+              <div>
+                <button aria-label="Previous process" onClick={() => step(-1)}>
+                  <ChevronLeft size={17} />
+                </button>
+                {index + 1} / {rows.length}
+                <button aria-label="Next process" onClick={() => step(1)}>
+                  <ChevronRight size={17} />
+                </button>
+              </div>
+            )}
+          </div>
+          <div className="rm-story" aria-live="polite">
+            <div>
+              <h2>{current.area.area}</h2>
+              <p>
+                {person.name} was assigned {current.owned} of {total} completed
+                tickets.
+              </p>
+              <p>
+                {current.state === "gap"
+                  ? "No other assignee or practiced backup in this sample."
+                  : (current.state === "ready"
+                      ? "Practiced backup"
+                      : "Potential backup") +
+                    " · " +
+                    (current.candidate?.name ?? "Unconfirmed")}
+              </p>
+            </div>
+            <div
+              className="rm-orbit"
+              aria-label={
+                share + "% of completed tickets assigned to " + person.name
+              }
+            >
+              <svg viewBox="0 0 180 180" aria-hidden="true">
+                {[86, 74, 62].map((n) => (
+                  <circle
+                    key={n}
+                    cx="90"
+                    cy="90"
+                    r={n}
+                    stroke="white"
+                    strokeOpacity=".22"
+                    fill="none"
+                  />
+                ))}
+                <circle
+                  cx="90"
+                  cy="90"
+                  r="62"
+                  fill="none"
+                  stroke="var(--glow)"
+                  strokeWidth="5"
+                  strokeLinecap="round"
+                  pathLength="100"
+                  strokeDasharray={share + " 100"}
+                  transform="rotate(-90 90 90)"
+                />
+                <circle cx="90" cy="16" r="4" fill="white" />
+                <circle cx="159" cy="141" r="5" fill="var(--glow)" />
+              </svg>
+              <strong>{share}%</strong>
+              <span>Assigned</span>
+            </div>
+          </div>
+          <div className="rm-actions">
+            <button onClick={() => view(current)}>
+              View evidence <ArrowUpRight size={16} />
+            </button>
+            <button onClick={map}>
+              <Workflow size={16} /> Open map
+            </button>
+          </div>
+        </section>
+        {rest.length > 0 && (
+          <>
+            <h3>
+              Other processes <span>{rest.length}</span>
+            </h3>
+            <div className="rm-cards">
+              {rest.map((r) => (
+                <button
+                  key={r.area.id}
+                  data-status={r.state}
+                  onClick={() => pick(r.area.id)}
+                >
+                  <span>
+                    <i />
+                    {labels[r.state]}
+                  </span>
+                  <b>{r.area.area}</b>
+                  <small>
+                    {r.owned} of {r.area.items.length} assigned
+                  </small>
+                  <div className="rm-meter">
+                    <div
+                      style={{
+                        width: (100 * r.owned) / r.area.items.length + "%",
+                      }}
+                    />
+                  </div>
+                </button>
+              ))}
+            </div>
+          </>
+        )}
+      </div>
+    </div>
+  );
+}
+
 export function Knowledge({
   areas,
   plans,
@@ -223,6 +416,7 @@ export function Knowledge({
   open: (a: Area) => void;
   simulate: () => void;
 }) {
+  const [graph, showGraph] = useState(false);
   const [query, search] = useState(""),
     [menu, toggle] = useState(false),
     [filter, setFilter] = useState(""),
@@ -261,6 +455,20 @@ export function Knowledge({
     >
       <div className="km-title">
         <h1>Knowledge map</h1>
+        <div className="rm-switch">
+          {["Explore", "Map"].map((label, i) => (
+            <button
+              key={label}
+              aria-pressed={graph === Boolean(i)}
+              onClick={() => {
+                showGraph(Boolean(i));
+                view(undefined);
+              }}
+            >
+              {label}
+            </button>
+          ))}
+        </div>
         <button className="primary" onClick={simulate}>
           <FlaskConical size={16} />
           Simulate absence
@@ -343,14 +551,26 @@ export function Knowledge({
             {dark ? <Sun size={17} /> : <Moon size={17} />}
           </button>
         </div>
-        <div className="km-stage">
-          <Canvas
-            key={JSON.stringify([person.id, filter, version])}
-            rows={subset}
-            person={person}
-            view={view}
-            reset={() => rebuild((v) => v + 1)}
-          />
+        <div className={graph ? "km-stage" : "rm-stage"}>
+          {graph ? (
+            <Canvas
+              key={JSON.stringify([person.id, filter, version])}
+              rows={subset}
+              person={person}
+              view={view}
+              reset={() => rebuild((v) => v + 1)}
+            />
+          ) : (
+            <Explore
+              key={JSON.stringify([person.id, filter])}
+              rows={subset}
+              people={people}
+              person={person}
+              change={change}
+              view={view}
+              map={() => showGraph(true)}
+            />
+          )}
           {selected && (
             <div
               className="km-drawer"
@@ -433,10 +653,12 @@ export function Knowledge({
             </div>
           )}
         </div>
-        <div className="km-foot">
-          Drag nodes or the canvas · Select a process for tickets · Dashed lines
-          indicate unverified coverage
-        </div>
+        {graph && (
+          <div className="km-foot">
+            Drag nodes or the canvas · Select a process for tickets · Dashed
+            lines indicate unverified coverage
+          </div>
+        )}
       </div>
     </section>
   );
