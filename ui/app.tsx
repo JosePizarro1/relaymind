@@ -1,3 +1,4 @@
+import { Knowledge } from "./Knowledge";
 import { Coverage } from "./Coverage";
 import { SpacePicker, PageLink } from "./Tools";
 import { InterviewInbox, Tools, Practice, Projects } from "./Tools";
@@ -1085,31 +1086,54 @@ function App({ initial = "" }: { initial?: string }) {
           </>
         ) : (
           <>
-            <h1>{page === 1 ? "Knowledge map" : "What if someone is away?"}</h1>
-            <p>
-              {page === 1
-                ? "Choose an assignee to see who else could cover each process."
-                : "Select one or two people to see which processes would lose coverage."}
-            </p>
-            {person ? (
-              <Coverage
-                key={JSON.stringify([project, page, person.id, partner?.id])}
+            {page === 1 && person ? (
+              <Knowledge
+                key={project}
                 areas={areas}
                 plans={plans}
                 people={people}
                 person={person}
-                partner={partner}
-                away={page === 2}
-                choose={(id) => {
-                  setFocus(id);
-                  setSecond("");
-                }}
-                add={setSecond}
+                choose={setFocus}
                 open={open}
                 simulate={() => go(2)}
               />
             ) : (
-              <p>No assigned tickets.</p>
+              <>
+                <h1>
+                  {page === 1 ? "Knowledge map" : "What if someone is away?"}
+                </h1>
+                {page === 2 && (
+                  <p>
+                    Select one or two people to see which processes would lose
+                    coverage.
+                  </p>
+                )}
+                {person ? (
+                  <Coverage
+                    key={JSON.stringify([
+                      project,
+                      page,
+                      person.id,
+                      partner?.id,
+                    ])}
+                    areas={areas}
+                    plans={plans}
+                    people={people}
+                    person={person}
+                    partner={partner}
+                    away={page === 2}
+                    choose={(id) => {
+                      setFocus(id);
+                      setSecond("");
+                    }}
+                    add={setSecond}
+                    open={open}
+                    simulate={() => go(2)}
+                  />
+                ) : (
+                  <p>No assigned tickets.</p>
+                )}
+              </>
             )}
           </>
         )}

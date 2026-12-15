@@ -22,7 +22,12 @@ const { css } = await postcss([tailwind({ content: ["./ui/*.tsx"] })]).process(
     '<!DOCTYPE html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>RelayMind</title><link rel="stylesheet" href="./app.css"></head><body><div id="root"></div><script src="./app.js"></script></body></html>',
   );
   fs.writeFileSync("static/app/app.js", js);
-  fs.writeFileSync("static/app/app.css", css);
+  const flow = fs.readFileSync(
+    "node_modules/@xyflow/react/dist/style.css",
+    "utf8",
+  );
+  const map = fs.readFileSync("ui/knowledge.css", "utf8");
+  fs.writeFileSync("static/app/app.css", [css, flow, map].join("\n"));
 }
 fs.writeFileSync(
   "static/app/orbit.svg",
