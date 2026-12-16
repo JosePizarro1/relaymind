@@ -16,10 +16,11 @@ RelayMind Coach uses Rovo to ask about a real case, turn the answers into an ope
 1. As a site administrator, follow the installation link supplied in the submission. Select a Jira Cloud test site and review the requested permissions. Use an account with access to the test project. Rovo must be enabled for the interview. The core Jira review can run without Confluence.
 2. Choose a project with completed, assigned issues. For meaningful comparisons, include several issues in the same component or issue type. A visible Blocks link enables the optional dependency walkthrough.
 3. In Jira, choose **Apps → RelayMind**, enter the project key and select **Scan Jira**. Compare **Assignment share** with **Review evidence**. The denominator excludes unassigned tickets. Smaller groups can have limited evidence.
-4. Choose **What if** and select an assignee. Check which processes depend on that person. The scenario does not reassign work.
-5. Open a process and select **Dependencies** for its source issue or **Latest linked case** for a project-wide example. Use **Explore** to inspect the opposite direction. Jira supplies the link direction. Only claim Graph confirmation where a Graph match is displayed.
-6. Select **Interview with Rovo**. Answer using non-sensitive test information. Ask the coach to recap the guide. Confirm saving only after review. In the handover editor, refresh the draft and compare it with the interview. Reload and return using the same Jira account.
-7. Review **Handovers**. Leave publishing and task creation untouched unless using an authorized test location. Do not record a successful practice run unless someone actually performed it.
+4. Optionally select **Monitor** for this test project. Reopen RelayMind from Apps. The most recently monitored accessible project opens automatically. Expand unread alerts to inspect their source processes. A small sample is a prompt for review. Stop monitoring with the × beside the project.
+5. Choose **What if** and select an assignee. Check which processes depend on that person. The scenario does not reassign work.
+6. Open a process and select **Dependencies** for its source issue or **Latest linked case** for a project-wide example. Use **Explore** to inspect the opposite direction. Jira supplies the link direction. Only claim Graph confirmation where a Graph match is displayed.
+7. Select **Interview with Rovo**. Answer using non-sensitive test information. Ask the coach to recap the guide. Confirm saving only after review. In the handover editor, refresh the draft and compare it with the interview. Reload and return using the same Jira account.
+8. Review **Handovers**. Leave publishing and task creation untouched unless using an authorized test location. Do not record a successful practice run unless someone actually performed it.
 
 ## Video plan · 3 minutes 40 seconds
 
